@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'data/phone_lock.dart';
+import 'data/policy_updates.dart';
 import 'data/transaction_store.dart';
 import 'ui/advisor_page.dart';
 import 'ui/home_page.dart';
@@ -16,7 +17,8 @@ import 'ui/widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(FinPilotApp(store: SqliteStore()));
+  runApp(FinPilotApp(
+      store: SqliteStore(), policies: PolicyChecker(store: FilePolicyStore())));
 }
 
 class FinPilotApp extends StatefulWidget {
@@ -25,14 +27,19 @@ class FinPilotApp extends StatefulWidget {
       required this.store,
       this.pickFile,
       this.askUnlock = askPhoneLock,
+      this.policies,
+      this.schedule = schedulePolicyCheck,
       this.now = DateTime.now});
   final TransactionStore store;
 
   /// Replaces the phone's file picker in tests.
   final Future<Uint8List?> Function()? pickFile;
 
-  /// Replace the phone's unlock prompt and clock in tests.
+  /// Replace the phone's unlock prompt, the internet, the background check and the
+  /// clock in tests.
   final Future<UnlockResult> Function() askUnlock;
+  final PolicyChecker? policies;
+  final Future<void> Function(bool on) schedule;
   final DateTime Function() now;
 
   @override
@@ -40,16 +47,18 @@ class FinPilotApp extends StatefulWidget {
 }
 
 class _FinPilotAppState extends State<FinPilotApp> with WidgetsBindingObserver {
-  late final _app = widget.pickFile == null
-      ? AppState(widget.store, askUnlock: widget.askUnlock, now: widget.now)
-      : AppState(widget.store,
-          pickFile: widget.pickFile!, askUnlock: widget.askUnlock, now: widget.now);
+  late final _app = AppState(widget.store,
+      pickFile: widget.pickFile ?? AppState.choosePhoneFile,
+      askUnlock: widget.askUnlock,
+      policies: widget.policies,
+      schedule: widget.schedule,
+      now: widget.now);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _app.load();
+    _app.load().then((_) => _app.loadRules());
   }
 
   @override

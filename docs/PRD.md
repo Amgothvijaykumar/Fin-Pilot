@@ -62,7 +62,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F26 | Sort payments by brand, shop words, UPI ID, people and own money, and mark small unclear ones as likely food | 🟡 | Real statements: 29 of 431 payments left to sort, down from 392. Another 107 are marked likely food (not yet confirmed by the user) |
 | F22 | Recognise repeat payees | 🟡 | One correction applies to a payee whose UPI ID is hidden (works on a real statement in tests; not yet tried in the app) |
 | F27 | Dashboard design: Dashboard, Advisor, Activity, Import | 🟡 | Matches the design given by the user (so far: viewed with made-up data only) |
-| F28 | Government rules with sources, searched on the phone | 🟡 | Answers show the rule, its source and when it was checked. Rules must be updated by hand with a new version of the app |
+| F28 | Government rules with sources, searched on the phone and kept current by the app | 🟡 | The repo rate and savings rates update by themselves, doubtful rules are marked, and new RBI titles are listed (so far: real pages read from a computer only). Other rules need a person |
 
 ## 5. Order of work
 
@@ -78,6 +78,9 @@ imported, and every later feature relies on those totals.
 ## 6. Privacy rules
 
 - Statements and transactions never leave the phone.
+- The app reads public pages: RBI, National Savings Institute, NCFE, DICGC, the Department of
+  Financial Services, and this repository. It sends no user data, and the user can turn the
+  automatic checks off.
 - Original descriptions are never saved, only the masked version.
 - Tests, samples and screenshots in this public repository use made-up data only.
 - F19 needs the internet. It may send a product name, never financial data.
@@ -94,8 +97,12 @@ imported, and every later feature relies on those totals.
 ## 8. Known limits
 
 - People's names in descriptions are not hidden.
-- Government rules are only as new as the app. Each shows when it was checked, and warns
-  once its period is over.
+- Only the repo rate and savings rates update by themselves. Rules on tax, GST, UPI and loans
+  are only as new as the rules file, which a person must update. Each shows when it was
+  checked, and warns once its period is over.
+- If an official site changes its layout or blocks the app, that check stops working until
+  the app is updated. The last figure is kept, with its date.
+- The RBI feed has only the latest 10 documents, so some can be missed.
 - Payments imported before banks were recorded need their statement imported
   again before transfers can be found.
 - All credits except self transfers count as income, including refunds.

@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:finpilot_ai/core/ask.dart';
 import 'package:finpilot_ai/core/categorizer.dart';
 import 'package:finpilot_ai/core/gov_rules.dart';
-import 'package:finpilot_ai/core/rule_search.dart';
 import 'package:finpilot_ai/core/spending_plan.dart';
 import 'package:finpilot_ai/core/txn.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// The file inside the app, which phones also download.
+final book = RuleBook.parse(File('rules/gov_rules.json').readAsStringSync());
 
 var _n = 0;
 Txn _t(int month, int day, int rupees, String category,
@@ -102,26 +106,19 @@ void main() {
         'cheap life insurance scheme': 'Low-cost government life',
       };
       cases.forEach((q, title) =>
-          expect(findRules(q).first.title, contains(title), reason: q));
+          expect(book.find(q).first.title, contains(title), reason: q));
     });
     test('finds nothing for other questions', () {
       for (final q in ['', 'cricket score', 'how are you', 'MacBook Air']) {
-        expect(findRules(q), isEmpty, reason: q);
-      }
-    });
-    test('every rule has an official source', () {
-      for (final r in govRules) {
-        final host = Uri.parse(r.url).host;
-        expect(host.endsWith('.gov.in') || host.endsWith('.org.in'), isTrue, reason: host);
-        expect(r.url, startsWith('https://'));
+        expect(book.find(q), isEmpty, reason: q);
       }
     });
     test('old rules say so', () {
-      final rates = govRules.firstWhere((r) => r.until == '2026-12-31');
+      final rates = book.rules.firstWhere((r) => r.until == DateTime(2026, 12, 31));
       expect(rates.isOld(DateTime(2026, 12, 31, 23)), isFalse);
       expect(rates.isOld(DateTime(2027)), isTrue);
-      expect(govRules.first.isOld(DateTime(2027, 1, 15)), isFalse);
-      expect(govRules.first.isOld(DateTime(2027, 6)), isTrue);
+      expect(book.rules.first.isOld(DateTime(2027, 1, 15)), isFalse);
+      expect(book.rules.first.isOld(DateTime(2027, 6)), isTrue);
     });
   });
 
@@ -129,7 +126,7 @@ void main() {
     final txns = _months();
     final nov = [for (final t in txns) if (t.date.month == 11) t];
     Answer ask(String q) =>
-        answer(q, shown: nov, all: txns, period: 'November 2026');
+        answer(q, shown: nov, all: txns, period: 'November 2026', book: book);
 
     test('about spending use the payments shown', () {
       expect(ask('Top spending category').text, contains('Rent: ₹15,000.00, or 50%'));

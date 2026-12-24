@@ -9,11 +9,14 @@ import 'core/analytics.dart';
 import 'core/app_copies.dart';
 import 'core/categorizer.dart';
 import 'core/csv_statement_parser.dart';
+import 'core/gov_rules.dart';
+import 'core/policy_state.dart';
 import 'core/spending_plan.dart';
 import 'core/transfers.dart';
 import 'core/txn.dart';
 import 'data/pdf_statement.dart';
 import 'data/phone_lock.dart';
+import 'data/policy_updates.dart';
 import 'data/transaction_store.dart';
 
 /// What one import did, for the result screen.
@@ -36,6 +39,8 @@ class ImportReport {
   final DateTime from, to;
 }
 
+enum RulesUpdate { updated, same, partly, failed }
+
 /// Payments saved for one bank.
 class BankData {
   const BankData(this.name, this.count, this.from, this.to);
@@ -47,9 +52,12 @@ class BankData {
 /// Everything the screens show, and every change they can make.
 class AppState extends ChangeNotifier {
   AppState(this.store,
-      {this.pickFile = _pickFile,
+      {this.pickFile = choosePhoneFile,
       this.askUnlock = askPhoneLock,
-      this.now = DateTime.now});
+      PolicyChecker? policies,
+      this.schedule = schedulePolicyCheck,
+      this.now = DateTime.now})
+      : policies = policies ?? PolicyChecker(now: now);
 
   final TransactionStore store;
 
@@ -59,9 +67,11 @@ class AppState extends ChangeNotifier {
 
   /// Replaced in tests.
   final Future<UnlockResult> Function() askUnlock;
+  final PolicyChecker policies;
+  final Future<void> Function(bool on) schedule;
   final DateTime Function() now;
 
-  static Future<Uint8List?> _pickFile() async => (await openFile())?.readAsBytes();
+  static Future<Uint8List?> choosePhoneFile() async => (await openFile())?.readAsBytes();
 
   bool loading = true;
   bool failed = false;
@@ -70,6 +80,11 @@ class AppState extends ChangeNotifier {
   /// Whether the welcome screen has been completed.
   bool welcomed = false;
   ThemeMode themeMode = ThemeMode.system;
+
+  /// Government rules, what the app has read by itself, and whether it does so.
+  RuleBook rules = RuleBook.empty;
+  PolicyState policy = PolicyState();
+  bool autoRules = true;
 
   /// Whether the user turned the app lock on, and whether it is closed now.
   bool lockOn = false;
@@ -120,6 +135,7 @@ class AppState extends ChangeNotifier {
       if (!txns.any((t) => t.bank == bank)) bank = null;
       name = settings['name'] ?? '';
       welcomed = settings['welcomed'] == 'yes';
+      autoRules = settings['auto_rules'] != 'no';
       themeMode = ThemeMode.values.asNameMap()[settings['theme']] ?? ThemeMode.system;
       failed = false;
     } catch (_) {
@@ -127,6 +143,62 @@ class AppState extends ChangeNotifier {
     }
     loading = false;
     notifyListeners();
+  }
+
+  /// Shows the rules on the phone, then does the checks that are due.
+  Future<void> loadRules() async {
+    await _showRules(await policies.load());
+    // Nothing is read from the internet before the user has started using the app.
+    if (!welcomed || !autoRules) return;
+    unawaited(_schedule(true));
+    await updateRules(all: false);
+  }
+
+  Future<void> _showRules(PolicyState state) async {
+    policy = state;
+    try {
+      rules = await policies.rules(state);
+    } catch (_) {
+      // The rules already shown are kept.
+    }
+    notifyListeners();
+  }
+
+  /// Not waited for, so that a slow answer from Android never holds up a screen.
+  Future<void> _schedule(bool on) async {
+    try {
+      await schedule(on);
+    } catch (_) {
+      // The checks still run when the app is opened.
+    }
+  }
+
+  /// Reads the official pages now. Whatever cannot be read stays as it was.
+  Future<RulesUpdate> updateRules({bool all = true}) async {
+    final started = now();
+    final before = _ruleTexts;
+    try {
+      await _showRules(await policies.run(all: all));
+    } catch (_) {
+      return RulesUpdate.failed;
+    }
+    final worked =
+        policy.worked.values.where((time) => !time.isBefore(started)).length;
+    if (worked == 0) return RulesUpdate.failed;
+    if (worked < PolicyCheck.values.length) return RulesUpdate.partly;
+    return before == _ruleTexts ? RulesUpdate.same : RulesUpdate.updated;
+  }
+
+  String get _ruleTexts => [
+        for (final r in rules.rules) '${r.title}${r.text}${r.mayHaveChanged}',
+        for (final n in policy.news) n.url,
+      ].join('\n');
+
+  Future<void> setAutoRules(bool on) async {
+    await store.saveSetting('auto_rules', on ? 'yes' : 'no');
+    autoRules = on;
+    notifyListeners();
+    unawaited(_schedule(on));
   }
 
   /// Applies what is known now to payments that still need a category.
@@ -350,7 +422,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteEverything() async {
     await store.clear();
+    unawaited(_schedule(false));
+    try {
+      await policies.store.write(null);
+    } catch (_) {
+      // It holds public information only.
+    }
     await load();
+    await _showRules(PolicyState());
   }
 
   static String _decode(List<int> bytes) {

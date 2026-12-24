@@ -1,0 +1,179 @@
+{
+  "format": 1,
+  "version": 1,
+  "checked": "2026-12-25",
+  "rules": [
+    {
+      "title": "Keep 3 to 6 months of expenses for emergencies",
+      "text": "The National Centre for Financial Education advises an emergency fund of 3 to 6 months of living expenses. FinPilot keeps 3 months aside in its answers.",
+      "words": "reserve save saving safety cushion job loss hospital rainy day",
+      "source": "National Centre for Financial Education",
+      "url": "https://ncfe.org.in/financial-wellbeing/",
+      "watch": [
+        {
+          "url": "https://ncfe.org.in/financial-wellbeing/",
+          "has": [
+            "3-6 months",
+            "emergency fund"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Pay for essentials first, and costly debt early",
+      "text": "The same guidance is to budget for essential expenses and savings first, and to repay the debt with the highest interest before others.",
+      "words": "budget needs wants spend spending limit plan credit card overspend reduce cut",
+      "source": "National Centre for Financial Education",
+      "url": "https://ncfe.org.in/financial-wellbeing/",
+      "watch": [
+        {
+          "url": "https://ncfe.org.in/financial-wellbeing/",
+          "has": [
+            "high-interest debt"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "RBI raised its main rate to 6%",
+      "text": "On 4 December 2026 the repo rate went up by 0.5 points to 6%. Floating-rate loans can become costlier, so ask for the current rate before borrowing. The next decision is due on 5 February 2027.",
+      "words": "repo interest loan emi borrow home car personal monetary policy increase hike",
+      "source": "Reserve Bank of India",
+      "url": "https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116",
+      "until": "2027-02-05",
+      "live": "repo",
+      "value": 6.0
+    },
+    {
+      "title": "A lender must show the full cost of a loan",
+      "text": "Before you sign, you must get a Key Facts Statement with the yearly cost (APR), including fees. A fee that is not in it cannot be charged without your consent. Credit card dues are not covered.",
+      "words": "kfs emi borrow personal hidden charges processing fee apr interest compare finance",
+      "source": "Reserve Bank of India",
+      "url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12663"
+    },
+    {
+      "title": "No fee for repaying a floating-rate loan early",
+      "text": "For floating-rate loans to individuals that are not for business, given or renewed from 1 January 2026, lenders cannot charge for early repayment. Fixed-rate loans can still have a charge.",
+      "words": "prepay prepayment foreclosure close emi home penalty part payment",
+      "source": "Reserve Bank of India",
+      "url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12878"
+    },
+    {
+      "title": "You can back out of a digital loan",
+      "text": "Loan apps must give at least one day to return the money and pay only the cost for those days, without a penalty. A processing fee can be kept if it was shown to you first.",
+      "words": "cooling off app instant online cancel exit pay later bnpl borrow",
+      "source": "Reserve Bank of India",
+      "url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848"
+    },
+    {
+      "title": "Bank deposits are insured up to ₹5 lakh",
+      "text": "The cover is for each person in each bank, and counts savings, fixed and recurring deposits and interest together.",
+      "words": "dicgc fd safe bank fails money insurance limit deposit",
+      "source": "Deposit Insurance and Credit Guarantee Corporation",
+      "url": "https://www.dicgc.org.in/guide-to-deposit-insurance",
+      "watch": [
+        {
+          "url": "https://www.dicgc.org.in/guide-to-deposit-insurance",
+          "has": [
+            "5,00,000"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Government savings rates until December 2026",
+      "text": "PPF 7.1%, Sukanya Samriddhi 8.2%, National Savings Certificate 7.7%, Senior Citizens Savings Scheme 8.2%, 5-year recurring deposit 6.7% and savings account 4%, for each year. Rates are set every three months.",
+      "words": "interest post office ppf ssy nsc scss rd invest save saving scheme return",
+      "source": "National Savings Institute",
+      "url": "https://www.nsiindia.gov.in/InternalPage.aspx?Id_Pk=132",
+      "until": "2026-12-31",
+      "live": "savings"
+    },
+    {
+      "title": "No income tax up to ₹12 lakh in the new regime",
+      "text": "A rebate removes the tax for residents with total income up to ₹12 lakh a year, or ₹12.75 lakh of salary after the ₹75,000 standard deduction. Income taxed at special rates, such as capital gains, is treated differently.",
+      "words": "salary slab taxes rebate deduction itr 87a earn earning",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2098406&reg=48&lang=2",
+      "until": "2027-03-31"
+    },
+    {
+      "title": "GST on ACs, TVs and dishwashers is 18%",
+      "text": "Air conditioners, dishwashers and TVs over 32 inches came down from 28% on 22 September 2025. The price you see in a shop normally includes GST.",
+      "words": "ac air conditioner television monitor appliance electronics tax price buy",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2163560&reg=3&lang=2"
+    },
+    {
+      "title": "GST on motorcycles is 18% up to 350cc",
+      "text": "Larger motorcycles have 40% GST. The on-road price also has registration and insurance.",
+      "words": "bike motorcycle scooter two wheeler vehicle tax price buy",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2163560&reg=3&lang=2"
+    },
+    {
+      "title": "GST on small cars is 18%",
+      "text": "Small means up to 4 metres long, with an engine up to 1200cc for petrol, CNG or LPG, or 1500cc for diesel. It was 28% before 22 September 2025.",
+      "words": "car vehicle hatchback tax price buy",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2163560&reg=3&lang=2"
+    },
+    {
+      "title": "No GST on your own life and health insurance",
+      "text": "Individual life and health policies have had no GST since 22 September 2025. This includes term, ULIP and endowment plans.",
+      "words": "policy premium medical term cover tax",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2163560&reg=3&lang=2"
+    },
+    {
+      "title": "UPI is free for you",
+      "text": "Sending money to a person is free for any amount. A 0.4% fee for some shops on payments above ₹2,000 is on hold, with no new date as of 23 December 2026. Shops are not allowed to pass it on to customers.",
+      "words": "mdr charge charges fee phonepe gpay google pay paytm merchant transfer 2000",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2310586&reg=48&lang=1"
+    },
+    {
+      "title": "Low-cost government life and accident cover",
+      "text": "PMJJBY gives ₹2 lakh life cover for ₹436 a year, if you join between 18 and 50. PMSBY gives ₹2 lakh accident cover for ₹20 a year, between 18 and 70. Both are paid from a bank or post office account.",
+      "words": "pmjjby pmsby insurance premium scheme bima suraksha jeevan jyoti death family",
+      "source": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2298306&reg=48&lang=2",
+      "watch": [
+        {
+          "url": "https://financialservices.gov.in/pmjjby",
+          "has": [
+            "436",
+            "2 lakh",
+            "18 to 50 years"
+          ]
+        },
+        {
+          "url": "https://financialservices.gov.in/pmsby",
+          "has": [
+            "20/-",
+            "2 lakh",
+            "18 to 70 years"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Atal Pension Yojana pays ₹1,000 to ₹5,000 a month from 60",
+      "text": "You can join from 18 until you turn 40. People who pay income tax cannot join.",
+      "words": "apy retirement retire old age scheme monthly",
+      "source": "Department of Financial Services",
+      "url": "https://financialservices.gov.in/sites/default/files/2026-05/DFS-ANNUAL-REPORT-ENGLISH-2025-26.pdf",
+      "watch": [
+        {
+          "url": "https://financialservices.gov.in/atal-pension-yojana",
+          "has": [
+            "1,000",
+            "5,000",
+            "60 years",
+            "18 and 40"
+          ]
+        }
+      ]
+    }
+  ]
+}

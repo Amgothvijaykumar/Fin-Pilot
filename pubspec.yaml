@@ -17,6 +17,10 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   local_auth: ^3.0.4
   url_launcher: ^6.3.3
+  path_provider: ^2.1.0
+  workmanager: 0.10.10
+  # Pinned: 0.10.10 was only two days old when this was added.
+  workmanager_android: 0.10.9
 
 dev_dependencies:
   flutter_test:
@@ -26,3 +30,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - rules/gov_rules.json

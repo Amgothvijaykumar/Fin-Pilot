@@ -5,7 +5,6 @@ import '../core/ask.dart';
 import '../core/analytics.dart';
 import '../core/gov_rules.dart';
 import '../core/money.dart';
-import '../core/rule_search.dart';
 import '../core/spending_plan.dart';
 import 'home_page.dart' show AskBar;
 import 'rule_card.dart';
@@ -81,7 +80,7 @@ class _AdvisorPageState extends State<AdvisorPage> {
   void _ask(String text) {
     final app = widget.app;
     final result = answer(text,
-        shown: app.visible, all: app.txns, period: periodLabel(app));
+        shown: app.visible, all: app.txns, period: periodLabel(app), book: app.rules);
     setState(() {
       _asked = text;
       _answer = result.wantsPrice ? null : result;
@@ -196,19 +195,19 @@ class _AdvisorPageState extends State<AdvisorPage> {
           ]),
           if (_check case final check?) ...[
             const SizedBox(height: 16),
-            _Result(check: check, item: _item, now: now),
+            _Result(check: check, item: _item, now: now, book: app.rules),
           ],
           const SizedBox(height: 16),
           Panel(children: [
             Text('Government rules', style: text.titleLarge),
             const SizedBox(height: 4),
-            Text('${govRules.length} rules on loans, tax, savings and insurance, last '
-                'checked on ${dayLabel(DateTime.parse(rulesChecked))}. They are part of '
-                'the app, so your questions stay on this phone.'),
+            Text('${app.rules.rules.length} rules on loans, tax, savings and insurance, '
+                'last checked on ${dayLabel(app.rules.checked)}. They are searched on '
+                'this phone, so your questions stay here.'),
             const SizedBox(height: 12),
             OutlinedButton(
                 onPressed: () => Navigator.push(
-                    context, MaterialPageRoute<void>(builder: (_) => RulesPage(now: now))),
+                    context, MaterialPageRoute<void>(builder: (_) => RulesPage(app: app))),
                 child: const Text('See all rules')),
           ]),
           const SizedBox(height: 16),
@@ -349,7 +348,9 @@ class _Point extends StatelessWidget {
 
 /// The answer to "Can I afford it?": what, why, how, and which rules apply.
 class _Result extends StatelessWidget {
-  const _Result({required this.check, required this.item, required this.now});
+  const _Result(
+      {required this.check, required this.item, required this.now, required this.book});
+  final RuleBook book;
   final PurchaseCheck check;
   final String item;
   final DateTime now;
@@ -365,10 +366,10 @@ class _Result extends StatelessWidget {
     final cut = check.cut, withCut = check.monthsWithCut;
     final rules = {
       // Only a tax on this kind of item, not any rule that shares a word.
-      ...findRules(item, limit: 1).where((r) => r.title.startsWith('GST on')),
-      ...findRules('emergency reserve', limit: 1),
-      if (!yes) ...findRules('loan full cost charges apr', limit: 1),
-      if (!yes) ...findRules('repo rate loan increase', limit: 1),
+      ...book.find(item, limit: 1).where((r) => r.title.startsWith('GST on')),
+      ...book.find('emergency reserve', limit: 1),
+      if (!yes) ...book.find('loan full cost charges apr', limit: 1),
+      if (!yes) ...book.find('repo rate loan increase', limit: 1),
     };
     return Panel(children: [
       Row(children: [

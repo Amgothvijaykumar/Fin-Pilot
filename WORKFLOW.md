@@ -23,6 +23,26 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: The app checks official policy pages itself (F28)
+**Why:** the rules were part of the code, and the user wants the app, not a cloud job, to
+keep them current.
+**Changed:** the app reads the repo rate (RBI) and savings rates (National Savings
+Institute) about once a week and puts them in the rules. It checks that five current pages
+(NCFE, DICGC, PMJJBY, PMSBY, Atal Pension) still say what a rule needs, and marks the rule
+if one does not, twice in a row. About once a day it lists titles of new RBI documents that
+can matter to people. Checks run in the background and when the app opens
+(`lib/data/policy_updates.dart`, `lib/core/policy_readers.dart`, `policy_state.dart`).
+"Government rules" shows each check and has "Check now"; Profile has a switch. The rules
+moved to `rules/gov_rules.json`, and a newer copy is read from this repository. New: internet
+permission, and the packages `workmanager` and `path_provider`.
+**Does not do:** read or explain new documents, or notice changes to rules that come from a
+dated press release or circular (GST, income tax, UPI, loans). Those need a person.
+**Fixed while checking:** "All sorted" did not fit on a small phone with large text.
+**Checked:** 134 tests with made-up pages. The real RBI, savings, insurance, pension and
+advice pages were read once from a computer, and all gave the right figures. Not tested
+yet: the background check on a phone, and the rules file, which must be on `main` first.
+**Commit:** branch `feat/rule-updates`
+
 ### 2026-12-25: Dashboard design, explained plan and government rules (F10, F27, F28)
 **Why:** the user gave a design to follow, and asked for the reasons behind "how much can
 I spend" and for current government rules.

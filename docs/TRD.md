@@ -13,7 +13,9 @@ Last updated: 2026-12-25 · What the product should do is in [PRD.md](PRD.md).
 | Key storage | `flutter_secure_storage` | Protects the key with the Android Keystore |
 | Payee codes | `crypto` | HMAC-SHA256, from the Dart team |
 | App lock | `local_auth` | Uses the phone's own fingerprint, face or PIN; from the Flutter team |
-| Opening a source | `url_launcher` | Uses the phone's browser, so the app needs no internet permission; from the Flutter team |
+| Checks in the background | `workmanager` | Uses Android's own scheduler. `workmanager_android` is pinned to 0.10.9 |
+| Public policy file | `path_provider` | Finds the app's private folder; from the Flutter team |
+| Opening a source | `url_launcher` | Opens the phone's browser; from the Flutter team |
 | File picker | `file_selector` | Uses Android's own picker; needs no storage permission |
 
 ## 2. Structure
@@ -39,10 +41,13 @@ lib/
     category_words.dart          Brands, shop words and names used for sorting
     payee.dart                   Readable payment names, for display only
     spending_plan.dart           Usual month, purchase check, latest balance
-    gov_rules.dart               Government rules with their sources and dates
+    gov_rules.dart               Reads and checks the government rules file
+    policy_readers.dart          Finds rates and titles in official pages
+    policy_state.dart            What was read, and puts it into the rules
     rule_search.dart             Finds the rules that match a question
     ask.dart                     Answers known kinds of question
   data/
+    policy_updates.dart          Fetches official pages, and the background check
     pdf_statement.dart           Opens a PDF and gets its words
     phone_lock.dart              Asks for the phone's fingerprint or PIN
     transaction_store.dart       Encrypted database, and a test version
@@ -158,9 +163,40 @@ unless the user chose "People".
   shown as written, with its source. No language model is used, so nothing is made up, but
   unusual questions may not be understood.
 
-**To update a rule:** read its source, edit `gov_rules.dart`, and change `rulesChecked` once
-all rules were checked. `until` is the end of a known period; after it, the app says the
-rule may have changed. The savings rates end on 31 December 2026.
+- **Rules file:** `rules/gov_rules.json` is built into the app. A newer `version` is also read
+  from `main`. It is refused as a whole if anything is wrong, or if a link is not on
+  `.gov.in` or a listed site (RBI, NPCI, NCFE, DICGC).
+- **What this trusts:** anyone who can change `main` can change the text of a rule. The file
+  is not signed.
+
+**Checks of official sites** (`policy_updates.dart`)
+
+| Check | Page | How often | Refused if |
+|---|---|---|---|
+| Repo rate | RBI home page | Weekly | Not one clear rate from 1 to 15%, or a change above 2 points |
+| Savings rates | National Savings Institute table | Weekly | Any scheme, quarter heading or rate is missing, or not from 2 to 15% |
+| Watched pages | `watch` in the rules file | Weekly | A page that cannot be opened proves nothing |
+| New documents | Two RBI feeds | Daily | The link is not on `www.rbi.org.in` |
+| Rules file | This repository | Daily | See above |
+
+- A failed or doubtful check is repeated the next day. A site that refuses the app is not
+  asked again that day, and the app always names itself as `FinPilot`.
+- A rule is marked only after its page was wrong twice in a row.
+- Only a page that is kept current can be watched. A press release never changes.
+- Requests use HTTPS, follow redirects on the same site only, and read at most 3 MB.
+- Results are kept in `policies.json` in the app's private folder, not in the database, so a
+  background check never opens the user's payments. It holds public information only.
+- Android decides when the background check runs, and battery saving can delay it. The app
+  also does the checks that are due when it opens.
+
+**To update the rules:**
+1. Read the source and edit `rules/gov_rules.json`. `until` is the last day a rule is known
+   to hold; after it, the app says the rule may have changed.
+2. Change `checked` only after comparing every rule with its source.
+3. Add 1 to `version`. Without this, phones ignore the change.
+4. Run `flutter test`, then merge to `main`. Phones get it within about a day of use.
+
+The savings rates end on 31 December 2026.
 
 ### Payment apps
 
@@ -214,12 +250,14 @@ Any change to these tables must raise the database `version` and add an
 
 If the key is lost, the data cannot be recovered. The user must import again.
 
-The test build has internet permission because Flutter's tools need it. The app's
-own manifest does not ask for it. Check this again on the release build.
+The app has internet permission only to read public policy pages. It sends no user data. The
+sites can see the phone's internet address, as any website can. `workmanager` also adds
+permissions to start after a restart and to stay awake during a check; its notification
+permission is removed.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 115 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 134 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports
@@ -232,6 +270,7 @@ Run `flutter analyze` and `flutter test`. There are 115 tests, covering:
   small phone with large text
 - PDFs locked with a password: right, wrong and cancelled
 - the monthly plan, purchase check, questions and rule search
+- reading the rules file and official pages, and when each check runs
 - the app lock: opening, time away, Back, open dialogs, and the setting
 - transfer matching, the bank filter, and confirming or rejecting on screen
 

@@ -198,10 +198,15 @@ class _SavingsCard extends StatelessWidget {
         ? 'Net savings, ${app.months.length < 3 ? 2 : 3} months'
         : '${monthLabel(app.month!).split(' ').first} net savings';
     return Panel(children: [
-      Row(children: [
-        Expanded(child: Text(title, style: text.titleSmall)),
-        if (allSorted) const Pill('All sorted', icon: Icons.verified_outlined),
-      ]),
+      Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text(title, style: text.titleSmall),
+            if (allSorted) const Pill('All sorted', icon: Icons.verified_outlined),
+          ]),
       const SizedBox(height: 4),
       Wrap(
         spacing: 10,

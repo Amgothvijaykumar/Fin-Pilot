@@ -166,11 +166,11 @@ void main() {
 
     Future<void> tapSwitch(UnlockResult answer) async {
       phone.answer = answer;
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.widgetWithText(SwitchListTile, 'App lock'));
       await tester.pumpAndSettle();
     }
 
-    bool isOn() => tester.widget<Switch>(find.byType(Switch)).value;
+    bool isOn() => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'App lock')).value;
     await tapSwitch(UnlockResult.noPhoneLock);
     expect(isOn(), isFalse);
     expect(find.textContaining('no screen lock'), findsOneWidget);

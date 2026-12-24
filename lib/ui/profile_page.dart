@@ -161,6 +161,13 @@ class ProfilePage extends StatelessWidget {
                     'Ask for your fingerprint or phone PIN to open FinPilot.'),
                 value: app.lockOn,
                 onChanged: (on) => _setLock(context, on)),
+            SwitchListTile(
+                secondary: const IconBadge(Icons.gavel_outlined),
+                title: const Text('Check government rules'),
+                subtitle: const Text('Reads official sites in the background. Your payments '
+                    'and questions are never sent.'),
+                value: app.autoRules,
+                onChanged: (on) => _try(context, () => app.setAutoRules(on))),
             const ListTile(
                 leading: IconBadge(Icons.enhanced_encryption_outlined),
                 title: Text('Encrypted on this phone'),

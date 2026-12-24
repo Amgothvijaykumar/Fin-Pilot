@@ -2,7 +2,6 @@ import 'analytics.dart';
 import 'gov_rules.dart';
 import 'money.dart';
 import 'payee.dart';
-import 'rule_search.dart';
 import 'spending_plan.dart';
 import 'txn.dart';
 
@@ -19,10 +18,13 @@ class Answer {
   final int? pricePaise;
 }
 
-/// Answers a question from the payments shown, or from the rules in the app.
+/// Answers a question from the payments shown, or from the rules in [book].
 /// It looks for known kinds of question, and says so if it finds none.
 Answer answer(String question,
-    {required List<Txn> shown, required List<Txn> all, required String period}) {
+    {required List<Txn> shown,
+    required List<Txn> all,
+    required String period,
+    required RuleBook book}) {
   final q = question.toLowerCase().trim();
   bool has(String pattern) => RegExp('\\b(?:$pattern)').hasMatch(q);
   final total = summarise(shown);
@@ -58,7 +60,7 @@ Answer answer(String question,
 
   if (has(r'tax|gst|repo|loans?\b|emi|insur|scheme|rbi|polic|charge|fees?\b|ppf|pension|'
       r'interest|rate|rules?\b|government|deposit|mdr|emergency')) {
-    final rules = findRules(q);
+    final rules = book.find(q);
     if (rules.isNotEmpty) {
       return Answer('This is what the official sources say.', rules: rules);
     }
@@ -75,7 +77,7 @@ Answer answer(String question,
               : 'About ${formatRupees(limit)} a month on wants such as eating out and '
                   'shopping, if you save $defaultSavePercent%. Your monthly plan below '
                   'shows how this is worked out.',
-          rules: findRules('budget essentials spending', limit: 1));
+          rules: book.find('budget essentials spending', limit: 1));
     }
   }
 
@@ -113,7 +115,7 @@ Answer answer(String question,
     return Answer('In $period you received ${formatInr(total.incomePaise)}.');
   }
 
-  final rules = findRules(q);
+  final rules = book.find(q);
   return Answer(
       rules.isEmpty
           ? 'I cannot answer that yet. Ask about your spending, savings, a price you '
