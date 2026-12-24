@@ -53,7 +53,8 @@ List<PdfWord> _words(PdfPageRawText page) {
 
   final count = min(page.fullText.length, page.charRects.length);
   for (var i = 0; i < count; i++) {
-    final char = page.fullText[i];
+    // PDFium reports a dash at the end of a line as character 2.
+    final char = page.fullText[i] == '\u0002' ? '-' : page.fullText[i];
     final box = page.charRects[i];
     if (char.trim().isEmpty || char.codeUnitAt(0) < 32) {
       end();

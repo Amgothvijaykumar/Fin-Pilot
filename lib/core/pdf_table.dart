@@ -16,9 +16,12 @@ class _Line {
 }
 
 /// Rebuilds statement tables from word positions. Each table starts with its
-/// heading row, so the same reader handles CSV and PDF statements.
-List<List<List<String>>> extractTables(List<List<PdfWord>> pages) {
+/// heading row, so the same reader handles CSV and PDF statements. [above] is
+/// the text before the first table, such as the opening balance.
+({List<List<List<String>>> tables, String above}) extractTables(
+    List<List<PdfWord>> pages) {
   final tables = <List<List<String>>>[];
+  final above = <String>[];
   _Header? header;
   for (final words in pages) {
     if (words.isEmpty) continue;
@@ -29,7 +32,11 @@ List<List<List<String>>> extractTables(List<List<PdfWord>> pages) {
     // A page can repeat the headings, start a new table, or just continue.
     var body = <_Line>[];
     void flush() {
-      if (header != null) tables.last.addAll(_rows(body, header, size));
+      if (header != null) {
+        tables.last.addAll(_rows(body, header, size));
+      } else {
+        above.addAll([for (final l in body) ...l.words.map((w) => w.text)]);
+      }
       body = [];
     }
 
@@ -48,7 +55,7 @@ List<List<List<String>>> extractTables(List<List<PdfWord>> pages) {
     }
     flush();
   }
-  return tables;
+  return (tables: tables, above: above.join(' '));
 }
 
 List<_Line> _lines(List<PdfWord> words, double size) {
@@ -70,6 +77,8 @@ class _Header {
   _Header(this.cells, StatementColumns c)
       : labels = [for (final cell in cells) cell.text],
         description = c.description!,
+        type = c.type,
+        amounts = {c.debit, c.credit, c.amount, c.balance}..remove(null),
         dates = [
           for (final i in [c.date, c.valueDate])
             if (i != null) i
@@ -79,6 +88,8 @@ class _Header {
   final List<String> labels;
   final int description;
   final List<int> dates;
+  final Set<int?> amounts;
+  final int? type;
 
   static final _headingWord = RegExp(
       r'^(?:TRANSACTION|TXN|DATE|VALUE|POST(?:ING)?|NARRATION|DESCRIPTION|'
@@ -128,16 +139,17 @@ class _Header {
   }
 
   /// Dates sit under their heading.
-  int? dateColumn(PdfWord w) {
-    if (parseDate(w.text) == null) return null;
-    final middle = (w.left + w.right) / 2;
+  int? dateColumn(double left, double right) {
+    int? best;
+    var distance = double.infinity;
     for (final i in dates) {
-      if (((cells[i].left + cells[i].right) / 2 - middle).abs() <
-          (w.right - w.left) / 2) {
-        return i;
+      final c = cells[i];
+      final d = ((c.left + c.right) - (left + right)).abs();
+      if (left < c.right && c.left < right && d < distance) {
+        (best, distance) = (i, d);
       }
     }
-    return null;
+    return best;
   }
 
   /// Amounts line up with either the right edge or the middle of their heading.
@@ -152,9 +164,12 @@ class _Header {
     }
     if (best == description) return best;
     if (w.left >= cells[description + 1].left - size * 0.5) return best;
-    // A long amount can start further left than its heading.
-    final isAmount = RegExp(r'^[\d,]+\.\d\d$').hasMatch(w.text);
-    return isAmount && distance < size * 0.5 ? best : description;
+    // A long value can start further left than its heading.
+    final text = _plainAmount(w.text);
+    final isValue = amounts.contains(best)
+        ? _amount.hasMatch(text) && text.contains(RegExp(r'\d'))
+        : best == type && _type.hasMatch(text);
+    return isValue && distance < size * 0.5 ? best : description;
   }
 }
 
@@ -164,25 +179,123 @@ class _TextLine {
   final String text;
 }
 
+/// A date, which may be several words ("1 Nov 2026") or wrap onto the next
+/// line. [y] is its first line and [middle] is halfway down.
+class _Date {
+  const _Date(this.column, this.text, this.y, this.middle);
+  final int column;
+  final String text;
+  final double y, middle;
+}
+
+final _dayAndMonth = RegExp(
+    r'^(?:\d{1,2}[-/. ](?:[A-Za-z]{3,9}|\d{1,2})|[A-Za-z]{3,9}\.? \d{1,2})[-/., ]*$');
+final _year = RegExp(r'^\d{4}$');
+
+/// Finds the dates on line [i], and notes every word they use in [used].
+List<_Date> _dates(
+    List<_Line> lines, int i, _Header header, double size, Set<PdfWord> used) {
+  final result = <_Date>[];
+  final words = lines[i].words;
+  for (var start = 0; start < words.length; start++) {
+    final date = _wholeDate(words, start, header, size, used) ??
+        _wrappedDate(lines, i, start, header, size, used);
+    if (date != null) result.add(date);
+  }
+  return result;
+}
+
+/// Up to three neighbouring words under a date heading.
+Iterable<(int, String, List<PdfWord>)> _dateParts(List<PdfWord> words, int start,
+    _Header header, double size, Set<PdfWord> used) sync* {
+  for (var count = 1; count <= 3 && start + count <= words.length; count++) {
+    final part = words.sublist(start, start + count);
+    if (part.any(used.contains)) return;
+    if (count > 1 && part.last.left - part[count - 2].right > size * 1.2) return;
+    final column = header.dateColumn(part.first.left, part.last.right);
+    if (column != null) yield (column, part.map((w) => w.text).join(' '), part);
+  }
+}
+
+_Date? _wholeDate(List<PdfWord> words, int start, _Header header, double size,
+    Set<PdfWord> used) {
+  for (final (column, text, part) in _dateParts(words, start, header, size, used)) {
+    if (parseDate(text) == null) continue;
+    used.addAll(part);
+    return _Date(column, text, part.first.y, part.first.y);
+  }
+  return null;
+}
+
+_Date? _wrappedDate(List<_Line> lines, int i, int start, _Header header,
+    double size, Set<PdfWord> used) {
+  if (i + 1 >= lines.length || lines[i + 1].y - lines[i].y > size * 2.6) {
+    return null;
+  }
+  for (final (column, text, part)
+      in _dateParts(lines[i].words, start, header, size, used)) {
+    if (!_dayAndMonth.hasMatch(text)) continue;
+    for (final year in lines[i + 1].words) {
+      if (!_year.hasMatch(year.text) ||
+          header.dateColumn(year.left, year.right) != column) {
+        continue;
+      }
+      final joined = RegExp(r'[-/.]$').hasMatch(text)
+          ? '$text${year.text}'
+          : '$text ${year.text}';
+      if (parseDate(joined) == null) continue;
+      used.addAll([...part, year]);
+      return _Date(column, joined, part.first.y, (part.first.y + year.y) / 2);
+    }
+  }
+  return null;
+}
+
+/// Tells amounts from other text and long reference numbers.
+final _amount = RegExp(
+    r'^(?:[-+(]?(?:RS\.?)?[-+]?(?:[\d,]+\.\d{1,2}|\d{1,3}(?:,\d{2,3})+|\d{1,9})\)?'
+    r'(?:\(?(?:CR|DR)\)?)?|\(?(?:CR|DR)\)?)\.?$',
+    caseSensitive: false);
+
+final _type = RegExp(r'^(?:DR|CR|DEBIT|CREDIT|PAID|SENT|RECEIVED)(?:ED)?$',
+    caseSensitive: false);
+
+/// Drops the currency symbol, which some PDF fonts report as another character.
+String _plainAmount(String text) => text
+    .replaceAll(RegExp('[−–]'), '-')
+    .replaceAll(RegExp(r'[^0-9A-Za-z.,()+\-]'), '');
+
 List<List<String>> _rows(List<_Line> lines, _Header header, double size) {
+  // The first line and the middle of each date.
   final anchors = <double>[];
+  final middles = <double>[];
+  final used = <PdfWord>{};
   final rows = <List<String>>[];
   final texts = <_TextLine>[];
   final others = <PdfWord>[];
 
-  for (final line in lines) {
-    List<String>? row;
+  final datesByLine = [
+    for (var i = 0; i < lines.length; i++) _dates(lines, i, header, size, used),
+  ];
+  // Anything else in the date column, such as a time, is not description.
+  final dateEdge =
+      used.fold(double.negativeInfinity, (edge, w) => max(edge, w.right));
+
+  for (final (index, line) in lines.indexed) {
+    final dates = datesByLine[index];
+    if (dates.isNotEmpty) {
+      final row = List.filled(header.cells.length, '');
+      for (final d in dates) {
+        row[d.column] = d.text;
+      }
+      rows.add(row);
+      anchors.add(dates.first.y);
+      middles.add(dates.first.middle);
+    }
     final description = <String>[];
     for (final w in line.words) {
-      final date = header.dateColumn(w);
-      if (date != null) {
-        if (row == null) {
-          row = List.filled(header.cells.length, '');
-          rows.add(row);
-          anchors.add(w.y);
-        }
-        row[date] = w.text;
-      } else if (header.column(w, size) == header.description) {
+      if (used.contains(w) || w.right <= dateEdge) continue;
+      if (header.column(w, size) == header.description) {
         description.add(w.text);
       } else {
         others.add(w);
@@ -193,17 +306,24 @@ List<List<String>> _rows(List<_Line> lines, _Header header, double size) {
   if (rows.isEmpty) return rows;
 
   for (final w in others) {
+    double distance(int i) =>
+        min((anchors[i] - w.y).abs(), (middles[i] - w.y).abs());
     var nearest = 0;
     for (var i = 1; i < anchors.length; i++) {
-      if ((anchors[i] - w.y).abs() < (anchors[nearest] - w.y).abs()) nearest = i;
+      if (distance(i) < distance(nearest)) nearest = i;
     }
     // Anything not level with a date is a footer or a total, not an amount.
-    if ((anchors[nearest] - w.y).abs() > size * 0.6) continue;
+    if (distance(nearest) > size * 0.6) continue;
     final i = header.column(w, size);
-    rows[nearest][i] = '${rows[nearest][i]} ${w.text}'.trim();
+    var text = w.text;
+    if (header.amounts.contains(i)) {
+      text = _plainAmount(text);
+      if (!_amount.hasMatch(text)) continue;
+    }
+    rows[nearest][i] = '${rows[nearest][i]} $text'.trim();
   }
 
-  final groups = _assign(anchors, texts, size);
+  final groups = _assign(anchors, middles, texts, size);
   final cut = _cutLength(groups);
   for (var i = 0; i < rows.length; i++) {
     rows[i][header.description] = cut == null
@@ -239,8 +359,9 @@ String _joinCut(List<String> lines, int cut) {
 /// Decides which text lines belong to which row. A wrapped description is
 /// either centred on its date or starts level with it, so both are tried and
 /// the better overall fit is used.
-List<List<String>> _assign(List<double> anchors, List<_TextLine> lines, double size) {
-  final centred = _fit(anchors, lines, size, centred: true);
+List<List<String>> _assign(List<double> anchors, List<double> middles,
+    List<_TextLine> lines, double size) {
+  final centred = _fit(middles, lines, size, centred: true);
   final top = _fit(anchors, lines, size, centred: false);
   return centred.$1 <= top.$1 ? centred.$2 : top.$2;
 }
@@ -264,7 +385,7 @@ List<List<String>> _assign(List<double> anchors, List<_TextLine> lines, double s
       if (i == 0) continue;
       for (var k = 0; k <= maxLines && k <= j; k++) {
         // Lines of one description are close together.
-        if (k > 1 && lines[j - k + 1].y - lines[j - k].y > size * 2.6) break;
+        if (k > 1 && lines[j - k + 1].y - lines[j - k].y > size * 3.2) break;
         var step = emptyCost;
         if (k > 0) {
           final first = lines[j - k].y;

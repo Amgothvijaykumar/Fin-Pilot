@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:finpilot_ai/core/banks.dart';
 import 'package:finpilot_ai/core/categorizer.dart';
 import 'package:finpilot_ai/core/csv_statement_parser.dart';
 import 'package:finpilot_ai/core/money.dart';
@@ -11,6 +12,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'fake_bob_pdf.dart';
 import 'fake_jio_pdf.dart';
+import 'fake_sbi_pdf.dart';
 
 const _first = <FakeRow>[
   ('01-08-2026', ['Opening Balance'], '', '', '28.78 Cr'),
@@ -37,6 +39,7 @@ void main() {
           await fakeBobPdf([_first, _second], headingOnEveryPage: repeated);
       expect(isPdf(bytes), isTrue);
       final result = await read(bytes);
+      expect(result.bank, bankOfBaroda);
       final t = result.transactions;
       expect([for (final x in t) x.isCredit ? x.amountPaise : -x.amountPaise],
           [15000, -12050, 14500000, -200000, -300000, -5828]);
@@ -64,6 +67,7 @@ void main() {
         ('08-Nov-2026', 'UPI/CR/111122226666/demo.shop.90000@okaxis/Payment', '0.00', '1.00', '13,34,001.00'),
       ],
     ]));
+    expect(result.bank, jioPaymentsBank);
     final t = result.transactions;
     expect([for (final x in t) x.isCredit ? x.amountPaise : -x.amountPaise],
         [-25000, -6000, 123456710, -75782, 100]);
@@ -80,6 +84,34 @@ void main() {
     expect(t[1].category, 'Food');
     expect(t[2].category, 'Interest');
   });
+
+  for (final (name, first, second) in [
+    ('on one line', ['1 Nov 2026'], ['12 Nov 2026']),
+    ('over two lines', ['1 Nov', '2026'], ['12 Nov', '2026']),
+    ('cut after a dash', ['01-11-', '2026'], ['12-11-', '2026']),
+  ]) {
+    test('SBI PDF with dates $name', () async {
+      final result = await read(await fakeSbiPdf([
+        (first, ['TO TRANSFER-', 'UPI/DR/111122223333/SWIGGY/', 'YESB/swiggy@axl/Payment--'], ['TRANSFER TO', '4897690000001'], '250.00', '', '750.00'),
+        (first, ['CASH DEPOSIT SELF'], [''], '', '1,00,000.00', '1,00,750.00'),
+        (second, ['ATM WDL'], ['TRANSFER TO 4897690000002 DEMO'], '500.00', '', '1,00,250.00'),
+        (second, ['BY TRANSFER-', 'NEFT DEMO TECH LTD', 'SALARY'], ['4897690000003'], '', '45,000.00', '1,45,250.00'),
+      ]));
+      final t = result.transactions;
+      expect([for (final x in t) x.isCredit ? x.amountPaise : -x.amountPaise],
+          [-25000, 10000000, -50000, 4500000]);
+      expect([for (final x in t) x.date.day], [1, 1, 12, 12]);
+      expect(result.skippedRows, isEmpty);
+      expect(result.balanceMismatches, 0);
+      expect(result.bank, stateBankOfIndia);
+      expect([for (final x in t) x.description], [
+        'TO TRANSFER-UPI/DR/XXXX3333/SWIGGY/YESB/[ID]/Payment--',
+        'CASH DEPOSIT SELF',
+        'ATM WDL',
+        'BY TRANSFER-NEFT DEMO TECH LTD SALARY',
+      ]);
+    });
+  }
 
   test('a wrong balance in a PDF is reported', () async {
     final result = await read(await fakeBobPdf([

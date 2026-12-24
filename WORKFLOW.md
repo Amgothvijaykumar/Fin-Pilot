@@ -23,6 +23,45 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Read most banks' PDFs by structure (F23, F24)
+**Why:** PhonePe and slice statements failed on their dates, and adding banks one by
+one does not scale.
+**Changed:** more date and heading styles, combined Dr/Cr columns, and details over
+several lines. When a statement does not say if money came in or out, it is worked
+out from the balance (`lib/core/csv_statement_parser.dart`,
+`lib/core/pdf_table.dart`). The new `lib/core/app_copies.dart` stops a payment being
+counted twice when PhonePe and the bank both list it. More banks to choose from.
+**Fixed:** a signed or wide amount could be taken as part of the description.
+**Checked:** 52 tests, and PhonePe-style and slice-style PDFs through the PDF engine.
+A real slice statement matches the bank's totals exactly. A real PhonePe statement
+(191 payments) matches a separate count of the PDF's text. Not tested yet: PhonePe
+together with the statement of the bank account it pays from.
+**Commit:** branch `feat/own-transfers`
+
+### 2026-12-25: State Bank of India PDF import (F21)
+**Why:** an SBI statement failed with "No transactions were found".
+**Changed:** `lib/core/pdf_table.dart` now reads dates with spaces ("1 Nov 2026")
+and dates that wrap onto a second line. Reference text can no longer be taken for
+an amount. If dates still cannot be read, the message lists the table headings.
+**Fixed:** a dash at the end of a wrapped line was lost. Descriptions containing
+one now get a different key, so clear the app before importing old PDFs again.
+**Checked:** 38 tests, including the original failure with a fake SBI PDF. A real
+BOB statement was also confirmed on the phone (August closing balance matched).
+Not tested yet: a real SBI statement.
+**Commit:** branch `feat/own-transfers`
+
+### 2026-12-24: Banks and own transfers (F12, F13)
+**Why:** moving money between two of the user's banks counted as both income and
+spending.
+**Changed:** each payment records its bank, recognised from the statement headings
+or chosen by the user (`lib/core/banks.dart`). `lib/core/transfers.dart` suggests
+transfers, and `lib/transfers_page.dart` lets the user confirm or reject them. The
+dashboard has a bank filter. The database is now version 2.
+**Checked:** 35 tests. On the phone: the database upgraded, stayed encrypted and
+kept the same figures (sample data). Not tested yet: real statements, and
+finding transfers in them.
+**Commit:** branch `feat/own-transfers`
+
 ### 2026-12-24: Project documents
 **Why:** to agree what we are building and keep a record of changes.
 **Changed:** added `docs/PRD.md`, `docs/TRD.md`, this file, and `CLAUDE.md`, which

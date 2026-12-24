@@ -4,12 +4,16 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import 'core/analytics.dart';
+import 'core/app_copies.dart';
+import 'core/banks.dart';
 import 'core/categorizer.dart';
 import 'core/csv_statement_parser.dart';
 import 'core/money.dart';
+import 'core/transfers.dart';
 import 'core/txn.dart';
 import 'data/pdf_statement.dart';
 import 'data/transaction_store.dart';
+import 'transfers_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +44,11 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<Txn> _txns = [];
+  List<PossibleTransfer> _transfers = [];
   String? _month;
+
+  /// The bank being shown, or null for all of them.
+  String? _bank;
   bool _busy = true;
 
   @override
@@ -51,11 +59,15 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _reload() async {
     try {
-      final txns = await widget.store.all();
+      final txns = withoutAppCopies(await widget.store.all());
+      final transfers = findTransfers(txns,
+          rejected: await widget.store.rejectedTransfers());
       if (!mounted) return;
       final months = monthsOf(txns);
       setState(() {
         _txns = txns;
+        _transfers = transfers;
+        if (!txns.any((t) => t.bank == _bank)) _bank = null;
         if (!months.contains(_month)) _month = months.isEmpty ? null : months.first;
         _busy = false;
       });
@@ -83,11 +95,18 @@ class _HomePageState extends State<HomePage> {
       final result = pdf
           ? parser.parsePdf(await readPdfWords(bytes))
           : parser.parse(_decode(bytes));
-      final added = await widget.store.addAll(result.transactions);
+      final bank = result.bank ?? await _askBank();
+      if (!mounted) return;
+      if (bank == null) {
+        setState(() => _busy = false);
+        return;
+      }
+      final added = await widget.store
+          .addAll([for (final t in result.transactions) t.withBank(bank)]);
       await _reload();
       if (!mounted) return;
       _say([
-        '$added added',
+        '$bank: $added added',
         if (result.transactions.length > added)
           '${result.transactions.length - added} already imported',
         if (result.skippedRows.isNotEmpty && pdf)
@@ -107,6 +126,38 @@ class _HomePageState extends State<HomePage> {
       setState(() => _busy = false);
       _say('Import failed. Please choose a PDF or CSV bank statement.');
     }
+  }
+
+  Future<String?> _askBank() => showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Which bank is this from?'),
+          children: [
+            for (final b in banks)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, b),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(b)),
+              ),
+          ],
+        ),
+      );
+
+  Future<void> _reviewTransfers() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => TransfersPage(
+                  pairs: _transfers,
+                  onAnswer: (pair, isTransfer) => isTransfer
+                      ? widget.store.update([
+                          pair.debit.withCategory(selfTransfer),
+                          pair.credit.withCategory(selfTransfer),
+                        ])
+                      : widget.store.rejectTransfer(pair.key),
+                )));
+    await _reload();
   }
 
   static String _decode(List<int> bytes) {
@@ -213,8 +264,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _dashboard(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final summary = summarise(_txns, month: _month);
-    final visible = _txns.where((t) => monthKey(t.date) == _month).toList();
+    final shown = _bank == null
+        ? _txns
+        : _txns.where((t) => t.bank == _bank).toList();
+    final bankNames = {for (final t in _txns) t.bank}.toList()..sort();
+    final summary = summarise(shown, month: _month);
+    final visible = shown.where((t) => monthKey(t.date) == _month).toList();
     final unusual = findUnusual(_txns).map((t) => t.key).toSet();
     final review = visible.where((t) => t.needsReview).length;
 
@@ -232,6 +287,33 @@ class _HomePageState extends State<HomePage> {
                     onSelected: (_) => setState(() => _month = m)),
             ]),
           ),
+          if (bankNames.length > 1)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Wrap(spacing: 8, children: [
+                ChoiceChip(
+                    label: const Text('All banks'),
+                    selected: _bank == null,
+                    onSelected: (_) => setState(() => _bank = null)),
+                for (final b in bankNames)
+                  ChoiceChip(
+                      label: Text(b.isEmpty ? 'Bank not set' : b),
+                      selected: b == _bank,
+                      onSelected: (_) => setState(() => _bank = b)),
+              ]),
+            ),
+          if (_transfers.isNotEmpty)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: Text(_transfers.length == 1
+                    ? '1 possible transfer between your accounts'
+                    : '${_transfers.length} possible transfers between your accounts'),
+                subtitle: const Text('Counted as income and spending until you check'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _reviewTransfers,
+              ),
+            ),
           const SizedBox(height: 16),
           Text('Saved this month', style: text.labelLarge),
           Text(formatInr(summary.savingsPaise), style: text.headlineMedium),
@@ -267,6 +349,7 @@ class _HomePageState extends State<HomePage> {
             subtitle: Text([
               isoDate(t.date),
               t.category,
+              if (_bank == null && bankNames.length > 1 && t.bank.isNotEmpty) t.bank,
               if (unusual.contains(t.key)) 'Unusually high',
             ].join(' · ')),
             trailing:

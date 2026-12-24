@@ -26,7 +26,10 @@ and import it.
 - [x] Monthly totals, unusual spending, EMI formula, affordability check
 - [x] PDF import: Bank of Baroda (text PDFs, unlocked)
 - [x] PDF import: Jio Payments Bank (text PDFs, unlocked)
+- [x] PDF import: State Bank of India (text PDFs, unlocked)
+- [x] PDF import: PhonePe, slice and other banks with a headed table
 - [x] Encrypted database, with the key held by the Android Keystore
+- [x] Bank filter, and transfers between own accounts
 - [ ] Embedding and local LLM categorisation
 - [ ] Chat with the four agents, and RAG
 - [ ] Product price API

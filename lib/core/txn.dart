@@ -8,6 +8,7 @@ class Txn {
     required this.category,
     this.balancePaise,
     this.needsReview = false,
+    this.bank = '',
   });
 
   /// Stable identity, so importing the same statement twice adds nothing.
@@ -24,15 +25,23 @@ class Txn {
   final String category;
   final bool needsReview;
 
-  Txn withCategory(String value, {bool needsReview = false}) => Txn(
+  /// Empty for payments imported before banks were recorded.
+  final String bank;
+
+  Txn withCategory(String value) => _copy(category: value, needsReview: false);
+
+  Txn withBank(String value) => _copy(bank: value);
+
+  Txn _copy({String? category, bool? needsReview, String? bank}) => Txn(
         key: key,
         date: date,
         description: description,
         amountPaise: amountPaise,
         isCredit: isCredit,
         balancePaise: balancePaise,
-        category: value,
-        needsReview: needsReview,
+        category: category ?? this.category,
+        needsReview: needsReview ?? this.needsReview,
+        bank: bank ?? this.bank,
       );
 
   Map<String, Object?> toRow() => {
@@ -44,6 +53,7 @@ class Txn {
         'balance_paise': balancePaise,
         'category': category,
         'needs_review': needsReview ? 1 : 0,
+        'bank': bank,
       };
 
   factory Txn.fromRow(Map<String, Object?> row) => Txn(
@@ -55,6 +65,7 @@ class Txn {
         balancePaise: row['balance_paise'] as int?,
         category: row['category']! as String,
         needsReview: row['needs_review'] == 1,
+        bank: row['bank']! as String,
       );
 }
 

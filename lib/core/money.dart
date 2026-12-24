@@ -7,7 +7,10 @@ int? parsePaise(String raw) {
     negative = true;
     s = s.substring(1, s.length - 1);
   }
-  s = s.replaceAll(RegExp(r'₹|INR|RS\.?|,|\s'), '');
+  s = s
+      .replaceAll(RegExp('[−–]'), '-')
+      .replaceAll(RegExp(r'₹|INR|RS\.?|,|\s'), '')
+      .replaceAllMapped(RegExp(r'\((DR|CR)\)$'), (m) => m[1]!);
   if (s.endsWith('DR')) {
     negative = true;
     s = s.substring(0, s.length - 2);

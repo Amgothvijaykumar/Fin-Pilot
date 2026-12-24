@@ -7,11 +7,16 @@ import 'database_key.dart';
 abstract class TransactionStore {
   Future<List<Txn>> all();
 
-  /// Returns how many rows were new.
+  /// Returns how many rows were new. A payment saved earlier without a bank
+  /// gets one when its statement is imported again.
   Future<int> addAll(List<Txn> txns);
   Future<void> update(List<Txn> txns);
   Future<Map<String, String>> corrections();
   Future<void> saveCorrection(String merchantKey, String category);
+
+  /// Pairs the user said are not transfers between their own accounts.
+  Future<Set<String>> rejectedTransfers();
+  Future<void> rejectTransfer(String pairKey);
   Future<void> clear();
 }
 
@@ -72,19 +77,31 @@ class SqliteStore implements TransactionStore {
   static Future<Database> _openEncrypted(String path, String key) => openDatabase(
         path,
         password: key,
-        version: 1,
+        version: 2,
+        onUpgrade: (db, from, _) async {
+          if (from < 2) {
+            await db.execute(
+                "ALTER TABLE transactions ADD COLUMN bank TEXT NOT NULL DEFAULT ''");
+            await db.execute(_rejectedTable);
+          }
+        },
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE transactions(
               txn_key TEXT PRIMARY KEY, date TEXT NOT NULL,
               description TEXT NOT NULL, amount_paise INTEGER NOT NULL,
               is_credit INTEGER NOT NULL, balance_paise INTEGER,
-              category TEXT NOT NULL, needs_review INTEGER NOT NULL)''');
+              category TEXT NOT NULL, needs_review INTEGER NOT NULL,
+              bank TEXT NOT NULL DEFAULT '')''');
           await db.execute('''
             CREATE TABLE corrections(
               merchant TEXT PRIMARY KEY, category TEXT NOT NULL)''');
+          await db.execute(_rejectedTable);
         },
       );
+
+  static const _rejectedTable =
+      'CREATE TABLE rejected_transfers(pair TEXT PRIMARY KEY)';
 
   @override
   Future<List<Txn>> all() async {
@@ -105,6 +122,10 @@ class SqliteStore implements TransactionStore {
       for (final t in txns) {
         batch.insert('transactions', t.toRow(),
             conflictAlgorithm: ConflictAlgorithm.ignore);
+        if (t.bank.isNotEmpty) {
+          batch.update('transactions', {'bank': t.bank},
+              where: "txn_key = ? AND bank = ''", whereArgs: [t.key]);
+        }
       }
       await batch.commit(noResult: true);
       return await count() - before;
@@ -113,11 +134,16 @@ class SqliteStore implements TransactionStore {
 
   @override
   Future<void> update(List<Txn> txns) async {
-    final batch = (await _db).batch();
-    for (final t in txns) {
-      batch.update('transactions', t.toRow(), where: 'txn_key = ?', whereArgs: [t.key]);
-    }
-    await batch.commit(noResult: true);
+    final db = await _db;
+    // All or nothing, so a transfer is never half saved.
+    await db.transaction((tx) async {
+      final batch = tx.batch();
+      for (final t in txns) {
+        batch.update('transactions', t.toRow(),
+            where: 'txn_key = ?', whereArgs: [t.key]);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   @override
@@ -136,10 +162,23 @@ class SqliteStore implements TransactionStore {
   }
 
   @override
+  Future<Set<String>> rejectedTransfers() async => {
+        for (final r in await (await _db).query('rejected_transfers'))
+          r['pair']! as String,
+      };
+
+  @override
+  Future<void> rejectTransfer(String pairKey) async {
+    await (await _db).insert('rejected_transfers', {'pair': pairKey},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  @override
   Future<void> clear() async {
     final db = await _db;
     await db.delete('transactions');
     await db.delete('corrections');
+    await db.delete('rejected_transfers');
   }
 }
 
@@ -147,6 +186,7 @@ class SqliteStore implements TransactionStore {
 class MemoryStore implements TransactionStore {
   final _txns = <String, Txn>{};
   final _corrections = <String, String>{};
+  final _rejected = <String>{};
 
   @override
   Future<List<Txn>> all() async =>
@@ -156,7 +196,8 @@ class MemoryStore implements TransactionStore {
   Future<int> addAll(List<Txn> txns) async {
     final before = _txns.length;
     for (final t in txns) {
-      _txns.putIfAbsent(t.key, () => t);
+      final saved = _txns.putIfAbsent(t.key, () => t);
+      if (saved.bank.isEmpty) _txns[t.key] = saved.withBank(t.bank);
     }
     return _txns.length - before;
   }
@@ -177,8 +218,15 @@ class MemoryStore implements TransactionStore {
   }
 
   @override
+  Future<Set<String>> rejectedTransfers() async => {..._rejected};
+
+  @override
+  Future<void> rejectTransfer(String pairKey) async => _rejected.add(pairKey);
+
+  @override
   Future<void> clear() async {
     _txns.clear();
     _corrections.clear();
+    _rejected.clear();
   }
 }

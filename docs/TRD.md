@@ -1,6 +1,6 @@
 # FinPilot AI: Technical Requirements (TRD)
 
-Last updated: 2026-12-24 · What the product should do is in [PRD.md](PRD.md).
+Last updated: 2026-12-25 · What the product should do is in [PRD.md](PRD.md).
 
 ## 1. Technology
 
@@ -17,7 +17,8 @@ Last updated: 2026-12-24 · What the product should do is in [PRD.md](PRD.md).
 
 ```
 lib/
-  main.dart                      Screens and import flow
+  main.dart                      Main screens and import flow
+  transfers_page.dart            Confirm or reject possible transfers
   core/                          Rules only: no screens, files or database
     csv_statement_parser.dart    CSV reading, heading detection, row checks
     pdf_table.dart               Rebuilds a table from word positions
@@ -26,6 +27,9 @@ lib/
     categorizer.dart             Corrections first, then keyword rules
     analytics.dart               Totals, unusual spending, EMI, affordability
     txn.dart                     One transaction
+    banks.dart                   Bank names, recognised by table headings
+    transfers.dart               Finds possible own transfers
+    app_copies.dart              Hides PhonePe copies of bank payments
   data/
     pdf_statement.dart           Opens a PDF and gets its words
     transaction_store.dart       Encrypted database, and a test version
@@ -56,11 +60,23 @@ PDF and CSV share every step from "Find columns", so a fix there helps both.
 ### Reading PDF tables
 
 - **Headings** may take up to three lines ("TRANSACTION" above "DATE").
+- **Dates** may contain spaces ("1 Nov 2026") or wrap onto a second line (SBI).
 - **Amounts** go to the column whose right edge or middle they line up with.
+  Other text and long reference numbers are kept out of amount columns.
 - **Wrapped descriptions** are matched to dates by position. Text centred on the
   date (BOB) and text starting level with it (Jio) are both tried, and the
   better fit is used.
 - **Text cut at a fixed length** (Jio) is joined without a space.
+
+- **Money in or out**, when a statement does not say (slice), is worked out from
+  the balance: it must rise or fall by exactly the amount. The first row uses the
+  opening balance above the table. If nothing fits, the row is reported.
+- **Dates** can be day-first numbers, ISO, "1 Nov 2026", "01 Dec '26" or
+  "Dec 24, 2026". Times in the date column are ignored.
+- **Currency symbols** are ignored, as some PDF fonts report them wrongly.
+
+No step depends on the bank's name. A new bank needs code only if its layout breaks
+one of these rules, or to be named without asking the user.
 
 ### Rules that must stay true
 
@@ -71,7 +87,25 @@ PDF and CSV share every step from "Find columns", so a fix there helps both.
    Differences are reported.
 5. Masking happens before saving.
 
+### Finding own transfers
+
+- A debit and a credit are paired when they have the same amount, are in
+  different banks, and are at most two days apart.
+- Pairs where both banks show a number with the same last four digits (such as
+  the UPI reference) come first. Each payment is used once.
+- Nothing changes until the user confirms. Confirming sets both payments to
+  "Self transfer", but does not teach the app that payee.
+
+### Payment apps
+
+PhonePe lists payments made from a bank account, so the bank lists them too.
+`withoutAppCopies` hides the PhonePe copy when the amount, direction and last four
+digits of the UPI reference match, and the dates are at most a day apart. It runs
+when data is loaded, so import order does not matter and nothing is deleted.
+
 ## 4. Data
+
+Database version: 2
 
 **transactions**
 
@@ -85,11 +119,14 @@ PDF and CSV share every step from "Find columns", so a fix there helps both.
 | `balance_paise` | INTEGER | May be empty |
 | `category` | TEXT | |
 | `needs_review` | INTEGER | 1 = no category found |
+| `bank` | TEXT | Added in version 2; empty for older payments until imported again |
 
 **corrections:** `merchant` (TEXT, primary key), `category` (TEXT)
 
+**rejected_transfers** (version 2): `pair` (TEXT, primary key)
+
 Any change to these tables must raise the database `version` and add an
-`onUpgrade` step, so saved data is kept. F13 will need this for a bank column.
+`onUpgrade` step, so saved data is kept.
 
 ## 5. Security
 
@@ -110,27 +147,32 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 26 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 52 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports
-- fake BOB and Jio PDFs, created during the test and read by the real PDF engine
+- fake BOB, Jio and SBI PDFs, created during the test and read by the real PDF engine
 - a 700-payment PDF (about 75 ms on the development Mac)
 - key creation, reuse and loss
+- PhonePe, slice and six other layouts, placed on a page word by word
+- PhonePe copies of bank payments
+- transfer matching, the bank filter, and confirming or rejecting on screen
 
-**Checked by hand on a Nothing A142 (Android 16):** sample CSV, fake BOB PDF, the
-move to the encrypted database, and reopening after a restart.
+**Checked by hand on a Nothing A142 (Android 16):** sample CSV, fake BOB and
+Jio PDFs, real BOB and slice statements (all rows read, no balance
+mismatches, slice totals equal the bank's own), a real PhonePe
+statement (191 payments, equal to a separate count of the PDF's text),
+the move to the encrypted database, the upgrade to database version 2 (figures
+unchanged), and reopening after a restart.
 
-**Not tested yet:** real statements, Jio PDF on the phone, and the encrypted
-database in an automated test (it needs a phone).
+**Not tested yet:** real Jio and SBI statements, finding
+transfers in real statements, and the encrypted database in an automated test (it
+needs a phone).
 
 ## 7. Plans for later features
 
 These are starting points, not final decisions.
 
-- **Own transfers (F12):** match a debit in one bank with an equal credit in
-  another within a day or two, then ask the user to confirm. Needs F13 first or
-  together.
 - **On-device AI (F17):** use it only when corrections and keywords find nothing.
   Try text matching (embeddings) before a language model, as it is smaller.
 - **Chat (F18):** code calculates every figure; the model only explains it.
