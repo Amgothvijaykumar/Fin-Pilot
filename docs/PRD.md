@@ -49,7 +49,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F12 | Transfers between own accounts | 🟡 | BOB to Jio is not counted as income or spending once confirmed (not tried on real transfers yet) |
 | F13 | Record and filter by bank | 🟡 | Totals can be shown for one bank or all |
 | F14 | App lock (fingerprint or PIN) | ⬜ | The app cannot be opened without it |
-| F15 | Password-protected PDFs | ⬜ | The app asks for the password and does not save it |
+| F15 | Password-protected PDFs | 🟡 | The app asks for the password and does not save it (so far: made-up locked PDFs only) |
 | F16 | EMI calculator screen | 🟡 | The formula is done and tested; it needs a screen |
 | F17 | Smarter categories with on-device AI | ⬜ | Fewer payments are left "Uncategorised" |
 | F18 | Chat with four agents, using the user's own data (RAG) | ⬜ | Answers use figures calculated by the app |
@@ -59,7 +59,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F23 | Import other banks' PDFs by their structure | ✅ | PhonePe, slice and most text PDFs with a headed table import (real PhonePe and slice totals match) |
 | F24 | Count a payment once when PhonePe and the bank both list it | 🟡 | Importing both does not change the totals (so far: automated tests only) |
 | F25 | Welcome, profile and guided upload, with Home, Payments, Plan and Profile tabs | 🟡 | A new user can add a statement without help (so far: automated tests only) |
-| F26 | Sort payments by brand, shop words, people and own money | ✅ | Real statements: 98 of 431 payments left to sort, down from 392 |
+| F26 | Sort payments by brand, shop words, UPI ID, people and own money, and mark small unclear ones as likely food | 🟡 | Real statements: 29 of 431 payments left to sort, down from 392. Another 107 are marked likely food (not yet confirmed by the user) |
 | F22 | Recognise repeat payees | 🟡 | One correction applies to a payee whose UPI ID is hidden (works on a real statement in tests; not yet tried in the app) |
 
 ## 5. Order of work
@@ -86,7 +86,7 @@ imported, and every later feature relies on those totals.
 |---|---|
 | Statement totals match the bank's own | 100% |
 | Rows missed without a warning | 0 |
-| Payments categorised automatically | 77% of payments in three real statements (was 9%). Target still to be decided |
+| Payments categorised automatically | 68% of payments in three real statements, and another 25% marked likely food (was 9%). Target still to be decided |
 | Time to import a one-year statement on the phone | Under 5 seconds (not measured yet) |
 
 ## 8. Known limits
@@ -96,7 +96,7 @@ imported, and every later feature relies on those totals.
   again before transfers can be found.
 - All credits except self transfers count as income, including refunds.
 - Importing the same month as both PDF and CSV can count payments twice.
-- Scanned and password-protected PDFs are refused.
+- Scanned PDFs are refused.
 - A PDF needs a table with headings for the date, description and amount. Not
   every bank's layout can be guaranteed.
 - If a statement shows neither the direction nor a balance, its amounts are

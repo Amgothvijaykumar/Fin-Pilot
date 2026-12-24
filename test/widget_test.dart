@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:finpilot_ai/core/categorizer.dart';
@@ -8,6 +9,9 @@ import 'package:finpilot_ai/data/transaction_store.dart';
 import 'package:finpilot_ai/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import 'fake_bob_pdf.dart';
 
 const _csv = '''
 Date,Narration,Debit,Credit,Balance
@@ -43,7 +47,7 @@ Future<MemoryStore> _savedStore() async {
 }
 
 Future<void> _open(WidgetTester tester, TransactionStore store,
-    {String file = _csv}) async {
+    {String file = _csv, Uint8List? pdf}) async {
   if (tester.view.devicePixelRatio != 1) {
     tester.view
       ..physicalSize = const Size(400, 1600)
@@ -51,7 +55,7 @@ Future<void> _open(WidgetTester tester, TransactionStore store,
     addTearDown(tester.view.reset);
   }
   await tester.pumpWidget(FinPilotApp(
-      store: store, pickFile: () async => Uint8List.fromList(utf8.encode(file))));
+      store: store, pickFile: () async => pdf ?? Uint8List.fromList(utf8.encode(file))));
   await tester.pumpAndSettle();
 }
 
@@ -114,6 +118,50 @@ void main() {
     expect(find.text('Choose file'), findsOneWidget);
   });
 
+  testWidgets('a locked PDF asks for its password and does not save it', (tester) async {
+    Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+    /// The PDF engine works outside the test's clock, so wait in real time.
+    Future<void> waitFor(Finder finder) async {
+      for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(finder, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    final pdf = await tester.runAsync(() => fakeBobPdf([
+          [
+            ('01-08-2026', ['Opening Balance'], '', '', '40.00 Cr'),
+            ('02-08-2026', ['DEMO TIFFIN CENTRE'], '15.00', '', '25.00 Cr'),
+          ],
+        ], password: 'DEMO0101'));
+    final store = MemoryStore();
+    await store.saveSetting('welcomed', 'yes');
+    await _open(tester, store, pdf: pdf);
+    await _tapText(tester, 'Add statement');
+
+    // Cancelling returns to the start without an error.
+    await tester.tap(find.text('Choose file'));
+    await waitFor(find.text('This PDF is locked'));
+    await tester.tap(find.text('Cancel'));
+    await waitFor(find.text('Choose file'));
+    expect(find.text('Nothing was added'), findsNothing);
+
+    await tester.tap(find.text('Choose file'));
+    await waitFor(find.text('This PDF is locked'));
+    await tester.enterText(find.byType(TextField).last, 'wrong');
+    await tester.tap(find.text('Open'));
+    await waitFor(find.textContaining('That did not work'));
+    await tester.enterText(find.byType(TextField).last, 'DEMO0101');
+    await tester.tap(find.text('Open'));
+    await waitFor(find.text('1 payment added'));
+
+    final saved = '${await store.settings()} ${await store.corrections()} '
+        '${[for (final t in await store.all()) t.toRow()]}';
+    expect(saved, isNot(contains('DEMO0101')));
+  });
+
   testWidgets('a category applies to every payment to the same payee', (tester) async {
     final store = await _savedStore();
     await store.addAll([_txn('d', 'UPI/XXXX3333/demo shop/[ID]', 5000, day: 2)]);
@@ -123,6 +171,23 @@ void main() {
     await _tapText(tester, 'Groceries');
     expect(find.text('Saved 2 payments to this payee as Groceries'), findsOneWidget);
     expect((await store.all()).where((t) => t.category == 'Groceries').length, 2);
+  });
+
+  testWidgets('likely food is counted, shown as likely, and can be confirmed',
+      (tester) async {
+    final store = await _savedStore();
+    await store.addAll([_txn('q', 'Paid to Demo Kumar', 3000).withLikely('Food')]);
+    await _open(tester, store);
+    expect(find.text('Food'), findsOneWidget);
+    await _tapText(tester, 'Check 1 likely food payment');
+    expect(find.text('1 payment'), findsOneWidget);
+    await tester.tap(find.textContaining('Likely Food').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('mostly are'), findsOneWidget);
+    await _tapText(tester, 'Food');
+    expect(find.text('Saved as Food'), findsOneWidget);
+    expect((await store.all()).where((t) => t.isLikely), isEmpty);
+    expect(await store.corrections(), {'D:DEMO KUMAR': 'Food'});
   });
 
   testWidgets('payments can be searched and filtered', (tester) async {

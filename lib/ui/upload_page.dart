@@ -31,7 +31,8 @@ class _UploadPageState extends State<UploadPage> {
         _error = null;
         _report = null;
       });
-      final report = await widget.app.importStatement(bytes, _askBank);
+      final report = await widget.app.importStatement(bytes, _askBank,
+          askPassword: _askPassword);
       if (mounted) setState(() => _report = report);
     } on StatementFormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -43,6 +44,14 @@ class _UploadPageState extends State<UploadPage> {
     } finally {
       if (mounted) setState(() => _reading = false);
     }
+  }
+
+  Future<String?> _askPassword(bool wrong) async {
+    if (!mounted) return null;
+    return showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PasswordDialog(wrong: wrong));
   }
 
   Future<String?> _askBank() async {
@@ -131,8 +140,8 @@ class _UploadPageState extends State<UploadPage> {
       ),
       const SectionTitle('How it works'),
       const _Step(1, 'Download the statement from your bank or payment app.'),
-      const _Step(2, 'If the PDF asks for a password, save an unlocked copy first.'),
-      const _Step(3, 'Choose the file here. Adding it twice will not count it twice.'),
+      const _Step(2, 'Choose the file here. Adding it twice will not count it twice.'),
+      const _Step(3, 'If the PDF is locked, type its password. It is not saved.'),
       const SectionTitle('Which statements work'),
       const Text(
           'Bank of Baroda, slice, PhonePe and most banks whose PDF has a table of '
@@ -192,6 +201,67 @@ class _UploadPageState extends State<UploadPage> {
           onPressed: _choose, child: const Text('Add another statement')),
     ];
   }
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.wrong});
+  final bool wrong;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _password = TextEditingController();
+  bool _hidden = true;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _open() {
+    if (_password.text.isNotEmpty) Navigator.pop(context, _password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: const Text('This PDF is locked'),
+        content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Type the password for this statement. The email or page you '
+              'got it from usually explains it, for example part of your name and '
+              'your date of birth.'),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _password,
+            autofocus: true,
+            obscureText: _hidden,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.visiblePassword,
+            onSubmitted: (_) => _open(),
+            decoration: InputDecoration(
+              labelText: 'PDF password',
+              helperText: 'Used once and not saved.',
+              errorText: widget.wrong
+                  ? 'That did not work. Check capital letters and try again.'
+                  : null,
+              errorMaxLines: 3,
+              suffixIcon: IconButton(
+                  tooltip: _hidden ? 'Show password' : 'Hide password',
+                  icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _hidden = !_hidden)),
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: _open, child: const Text('Open')),
+        ],
+      );
 }
 
 class _Step extends StatelessWidget {

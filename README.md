@@ -24,10 +24,11 @@ and import it.
 - [x] CSV import, ID masking, duplicate protection, balance check
 - [x] Keyword categories, corrections that are remembered
 - [x] Monthly totals, unusual spending, EMI formula, affordability check
-- [x] PDF import: Bank of Baroda (text PDFs, unlocked)
-- [x] PDF import: Jio Payments Bank (text PDFs, unlocked)
-- [x] PDF import: State Bank of India (text PDFs, unlocked)
+- [x] PDF import: Bank of Baroda (text PDFs)
+- [x] PDF import: Jio Payments Bank (text PDFs)
+- [x] PDF import: State Bank of India (text PDFs)
 - [x] PDF import: PhonePe, slice and other banks with a headed table
+- [x] Password-protected PDFs
 - [x] Encrypted database, with the key held by the Android Keystore
 - [x] Bank filter, and transfers between own accounts
 - [x] Welcome screen, profile, guided upload, payment search

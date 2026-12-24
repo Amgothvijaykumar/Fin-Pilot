@@ -156,21 +156,26 @@ class AppState extends ChangeNotifier {
   }
 
   /// Reads and saves a statement. [askBank] is used only if the bank is not
-  /// recognised. Returns null if the user cancels there.
+  /// recognised, and [askPassword] only if the PDF is locked. Returns null if the
+  /// user cancels either one. The password is never saved.
   Future<ImportReport?> importStatement(
-      Uint8List bytes, Future<String?> Function() askBank) async {
-    final pdf = isPdf(bytes);
+      Uint8List bytes, Future<String?> Function() askBank,
+      {Future<String?> Function(bool wrong)? askPassword}) async {
+    final pages = isPdf(bytes)
+        ? await readPdfWords(bytes, askPassword: askPassword)
+        : null;
+    if (isPdf(bytes) && pages == null) return null;
     final parser = CsvStatementParser(Categorizer(await store.corrections(), name),
         payeeSecret: await store.payeeSecret());
-    final result = pdf
-        ? parser.parsePdf(await readPdfWords(bytes))
-        : parser.parse(_decode(bytes));
+    final result = pages == null
+        ? parser.parse(_decode(bytes))
+        : parser.parsePdf(pages);
     final from = result.bank ?? await askBank();
     if (from == null) return null;
     final read = result.transactions;
     final unsorted = {
       for (final t in _all)
-        if (t.needsReview) t.key,
+        if (t.category == uncategorised) t.key,
     };
     final added = await store.addAll([for (final t in read) t.withBank(from)]);
     await _sortAgain();
@@ -181,7 +186,9 @@ class AppState extends ChangeNotifier {
         bank: from,
         added: added,
         alreadySaved: read.length - added,
-        sorted: _all.where((t) => !t.needsReview && unsorted.contains(t.key)).length,
+        sorted: _all
+            .where((t) => t.category != uncategorised && unsorted.contains(t.key))
+            .length,
         unread: result.skippedRows.length,
         balanceMismatches: result.balanceMismatches,
         from: _first(read),

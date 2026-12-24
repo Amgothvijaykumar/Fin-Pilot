@@ -31,7 +31,7 @@ void main() {
   setUpAll(() => Pdfrx.cacheDirectoryPath = Directory.systemTemp.path);
 
   Future<ParseResult> read(Uint8List bytes) async =>
-      CsvStatementParser(Categorizer()).parsePdf(await readPdfWords(bytes));
+      CsvStatementParser(Categorizer()).parsePdf((await readPdfWords(bytes))!);
 
   for (final repeated in [true, false]) {
     test('Bank of Baroda PDF, headings on every page: $repeated', () async {
@@ -163,5 +163,40 @@ void main() {
 
   test('a shortened "Paym" is not treated as a payee', () {
     expect(Categorizer.merchantKey('UPI/XXXX3333/09:00:00/UPI/[ID]/Paym', false), '');
+  });
+
+  group('a locked PDF', () {
+    const rows = <FakeRow>[
+      ('01-08-2026', ['Opening Balance'], '', '', '40.00 Cr'),
+      ('02-08-2026', ['DEMO TIFFIN CENTRE'], '15.00', '', '25.00 Cr'),
+    ];
+    late Uint8List locked;
+    setUpAll(() async => locked = await fakeBobPdf([rows], password: 'DEMO0101'));
+
+    test('opens with the right password, after a wrong one', () async {
+      final asked = <bool>[];
+      final pages = await readPdfWords(locked, askPassword: (wrong) async {
+        asked.add(wrong);
+        return wrong ? 'DEMO0101' : 'demo0101';
+      });
+      expect(asked, [false, true]);
+      final result = CsvStatementParser(Categorizer()).parsePdf(pages!);
+      expect(result.transactions.single.amountPaise, 1500);
+      expect(result.balanceMismatches, 0);
+    });
+
+    test('is left alone if the user cancels, even after a wrong try', () async {
+      expect(await readPdfWords(locked, askPassword: (_) async => null), isNull);
+      expect(
+          await readPdfWords(locked,
+              askPassword: (wrong) async => wrong ? null : 'no'),
+          isNull);
+    });
+
+    test('is not asked about when it is not locked', () async {
+      final pages = await readPdfWords(await fakeBobPdf([rows]),
+          askPassword: (_) async => fail('asked for a password'));
+      expect(pages, isNotEmpty);
+    });
   });
 }

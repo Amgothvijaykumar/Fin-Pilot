@@ -11,12 +11,28 @@ bool isPdf(Uint8List bytes) =>
 
 /// Reads the text already inside the PDF, on the phone. This is fast and exact;
 /// scanned pictures have no text and are refused.
-Future<List<List<PdfWord>>> readPdfWords(Uint8List bytes) async {
+///
+/// If the PDF is locked, [askPassword] is called until the password works. Its
+/// argument says whether the last one was wrong. Returns null if it gives up by
+/// returning null. The password is only passed on to open the file.
+Future<List<List<PdfWord>>?> readPdfWords(Uint8List bytes,
+    {Future<String?> Function(bool wrong)? askPassword}) async {
+  var asked = false, cancelled = false;
   await pdfrxFlutterInitialize();
   final PdfDocument document;
   try {
-    document = await PdfDocument.openData(bytes, sourceName: 'statement');
+    document = await PdfDocument.openData(bytes,
+        sourceName: 'statement',
+        passwordProvider: askPassword == null
+            ? null
+            : () async {
+                final password = await askPassword(asked);
+                asked = true;
+                cancelled = password == null;
+                return password;
+              });
   } on PdfPasswordException {
+    if (cancelled) return null;
     throw const StatementFormatException(
         'This PDF is locked. Please choose an unlocked copy.');
   } on PdfException {

@@ -3,18 +3,23 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'fake_lock.dart';
+
 /// Date, description lines, withdrawal, deposit, balance.
 typedef FakeRow = (String, List<String>, String, String, String);
 
 /// Draws a made-up statement laid out like a Bank of Baroda PDF: a summary
 /// page, right-aligned amounts, and wrapped text centred on its date.
 Future<Uint8List> fakeBobPdf(List<List<FakeRow>> pages,
-    {bool headingOnEveryPage = true}) {
+    {bool headingOnEveryPage = true, String? password}) {
   const edges = [30.0, 95.0, 325.0, 375.0, 480.0, 580.0, 690.0];
   const titles = [
     'DATE', 'NARRATION', 'CHQ.NO.', 'WITHDRAWAL (DR)', 'DEPOSIT (CR)', 'BALANCE',
   ];
   final doc = pw.Document();
+  if (password != null) {
+    doc.document.encryption = FakeLock(doc.document, password);
+  }
   const format = PdfPageFormat(720, 900);
 
   pw.Widget at(double left, double right, double y, String text,

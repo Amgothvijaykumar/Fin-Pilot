@@ -1,3 +1,5 @@
+import 'category_words.dart';
+
 class Txn {
   const Txn({
     required this.key,
@@ -24,7 +26,11 @@ class Txn {
   final bool isCredit;
   final int? balancePaise;
   final String category;
+  /// The user should check this one: it has no category, or only a likely one.
   final bool needsReview;
+
+  /// The category is a good guess, not known. It counts, and is shown as likely.
+  bool get isLikely => needsReview && category != uncategorised;
 
   /// Empty for payments imported before banks were recorded.
   final String bank;
@@ -34,6 +40,8 @@ class Txn {
   final String payeeCode;
 
   Txn withCategory(String value) => _copy(category: value, needsReview: false);
+
+  Txn withLikely(String value) => _copy(category: value, needsReview: true);
 
   Txn withBank(String value) => _copy(bank: value);
 

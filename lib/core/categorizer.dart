@@ -1,11 +1,11 @@
 import 'category_words.dart';
 import 'payee.dart';
 import 'txn.dart';
+import 'upi_id.dart';
 
-export 'category_words.dart' show people;
+export 'category_words.dart' show people, uncategorised;
 
 const selfTransfer = 'Self transfer';
-const uncategorised = 'Uncategorised';
 
 const categories = <String>[
   'Food', 'Groceries', 'Shopping', 'Transport', 'Bills', 'Rent',
@@ -21,14 +21,15 @@ class CategoryResult {
 
 /// Decides what a payment was for. The first of these that fits is used:
 /// the user's own choice, the user's own money, a known brand, a word that
-/// describes a shop, then a person's name. Anything else is left for the user.
+/// describes a shop, then a person's name. A small payment to a shop or stranger is
+/// then marked as likely food. Anything else is left for the user.
 class Categorizer {
   Categorizer([Map<String, String> learned = const {}, String ownName = ''])
       : _learned = {...learned},
         _ownName = _nameWords(ownName);
 
   /// Raised when the rules improve, so that saved payments are sorted again.
-  static const rulesVersion = '1';
+  static const rulesVersion = '2';
 
   final Map<String, String> _learned;
   final Set<String> _ownName;
@@ -36,7 +37,8 @@ class Categorizer {
   static final _brands = _rules(brands), _shops = _rules(shopWords);
   static final _credits = _rules(creditWords);
   static final _own = _words(ownMoney), _business = _words(businessWords);
-  static final _person = _words(personWords);
+  static final _person = _words('$familyWords|$personWords');
+  static final _family = _words(familyWords);
 
   /// slice keeps savings in "atoms".
   static final _atom = RegExp(r'^(?:TRANSFER (?:FROM|TO)|ADD MONEY TO)\b.* ATOM$');
@@ -101,9 +103,22 @@ class Categorizer {
     return key;
   }
 
-  /// [paidMe] holds names, from [payee], that have sent the user money.
+  /// The largest payment to a shop of unknown kind that is likely to be food.
+  ///
+  /// NPCI's figures for November 2026 (UPI ecosystem statistics, by merchant
+  /// category): fast food, restaurants, bakeries, pan shops and sweet shops had
+  /// 389 crore payments, averaging Rs 70 to Rs 234. Groceries had 398 crore,
+  /// averaging Rs 235. So the smaller the payment, the more likely it is food.
+  static const likelyFoodPaise = 20000;
+
+  /// A stranger paid this little is more likely a stall than a friend.
+  static const smallStallPaise = 5000;
+
+  /// [paidMe] holds names, from [payee], and payee codes that have sent the user
+  /// money. [amountPaise] is 0 if it is not known.
   CategoryResult categorise(String raw, String masked,
       {required bool isCredit,
+      int amountPaise = 0,
       String payeeCode = '',
       Set<String> paidMe = const {}}) {
     for (final key in _keys(masked, isCredit, payeeCode)) {
@@ -120,46 +135,78 @@ class Categorizer {
     if (_ownName.length > 1 && _sameWords(_ownName, _nameWords(name))) {
       return const CategoryResult(selfTransfer);
     }
+    final id = upiId(raw);
     if (isCredit) {
       final reason = _match(_credits, text);
       if (reason != null) return CategoryResult(reason);
       // Shops send money back; they do not pay customers.
-      if (_match(_brands, text) != null) return const CategoryResult('Refund');
+      if ((_match(_brands, text) ?? _brandInId(id)) != null) {
+        return const CategoryResult('Refund');
+      }
     } else {
-      final kind =
-          _match(_brands, text) ?? _match(_shops, text) ?? _cutShort(name);
+      final kind = _match(_brands, text) ??
+          _brandInId(id) ??
+          _match(_shops, text) ??
+          _shopWordInId(id) ??
+          _cutShort(name);
       if (kind != null) return CategoryResult(kind);
     }
-    if (_isPerson(name, isCredit) ||
-        paidMe.contains(name) ||
-        _hasPersonalId(raw)) {
-      return const CategoryResult(people);
+
+    final owner = upiOwner(id);
+    final knownPerson = paidMe.contains(name) || paidMe.contains(payeeCode);
+    final isPerson =
+        knownPerson || _isPerson(name, isCredit) || owner == UpiOwner.person;
+    if (!isCredit && !knownPerson && amountPaise > 0) {
+      final isShop = owner == UpiOwner.shop || _business.hasMatch(name);
+      final isStranger = (isPerson || name.isNotEmpty) && !_family.hasMatch(name);
+      if (isShop && amountPaise <= likelyFoodPaise ||
+          isStranger && amountPaise <= smallStallPaise) {
+        return const CategoryResult('Food', needsReview: true);
+      }
     }
+    if (isPerson) return const CategoryResult(people);
     return const CategoryResult(uncategorised, needsReview: true);
   }
 
-  /// Sorts saved payments again. Only returns ones that change. A category that
-  /// is already set stays, except when the money only moved between the user's
-  /// own places: a slice atom, or a payment to a person who is the user.
+  /// Sorts saved payments again. Only returns ones that change. A category the
+  /// user chose stays, because it is remembered as a correction. Others that are
+  /// already set stay too, except when better rules show that the money only moved
+  /// between the user's own places, or that a small payment was not to a friend.
   List<Txn> sortAgain(Iterable<Txn> txns) {
     final paidMe = {
       for (final t in txns)
-        if (t.isCredit && _isPerson(payee(t.description), true)) payee(t.description),
+        if (t.isCredit && t.category != 'Refund') ...[
+          if (_isPerson(payee(t.description), true)) payee(t.description),
+          // Not every sender: a shop can send money back.
+          if (t.payeeCode.isNotEmpty && t.category == people) t.payeeCode,
+        ],
     };
     final sameId = _agreed(txns);
     final changed = <Txn>[];
     for (final t in txns) {
-      if (!t.needsReview &&
-          t.category != people &&
-          !_atom.hasMatch(_normalise(t.description))) {
+      final isAtom = _atom.hasMatch(_normalise(t.description));
+      if (!t.needsReview && t.category != people && !isAtom) continue;
+      var r = categorise(t.description, t.description,
+          isCredit: t.isCredit,
+          amountPaise: t.amountPaise,
+          payeeCode: t.payeeCode,
+          paidMe: paidMe);
+      final known = sameId[(t.payeeCode, t.isCredit)];
+      if (r.needsReview && known != null && t.needsReview) r = CategoryResult(known);
+      if (r.category == uncategorised) continue;
+      if (r.needsReview) {
+        if (!t.isLikely && !isAtom) changed.add(t.withLikely(r.category));
         continue;
       }
-      var r = categorise(t.description, t.description,
-          isCredit: t.isCredit, payeeCode: t.payeeCode, paidMe: paidMe);
-      final known = sameId[(t.payeeCode, t.isCredit)];
-      if (r.needsReview && known != null) r = CategoryResult(known);
-      if (r.needsReview || r.category == t.category) continue;
-      if (t.needsReview || r.category == selfTransfer) {
+      // While reading, the UPI ID showed that this went to a shop. Only money
+      // coming back from the same payee is stronger than that.
+      if (t.isLikely &&
+          r.category == people &&
+          !paidMe.contains(t.payeeCode) &&
+          !paidMe.contains(payee(t.description))) {
+        continue;
+      }
+      if (t.needsReview || r.category == selfTransfer && t.category != selfTransfer) {
         changed.add(t.withCategory(r.category));
       }
     }
@@ -186,25 +233,34 @@ class Categorizer {
     return hasNoName(name) ? '' : _normalise(name);
   }
 
-  /// A UPI ID made from a phone number or a person's name. Shops mostly have IDs
-  /// made by a payment company, such as 'paytmqr...'. Only possible while a
-  /// statement is being read, because IDs are hidden before saving.
-  static bool _hasPersonalId(String raw) {
-    for (final m in _upiId.allMatches(raw.toLowerCase())) {
-      final id = m[1]!;
-      if (RegExp(r'^[6-9]\d{9}(?:-\d+)?$').hasMatch(id)) return true;
-      if (RegExp(r'^[a-z.]{3,}[\d.-]*$').hasMatch(id) &&
-          !_shopId.hasMatch(id) &&
-          RegExp(r'^(?:ok[a-z]+|ybl|axl|ibl)$').hasMatch(m[2]!)) {
-        return true;
-      }
+  /// A brand at the start of a UPI ID, such as 'zeptonow@...'.
+  static String? _brandInId(String id) {
+    final name = _idName(id);
+    for (final MapEntry(:key, :value) in _joinedBrands.entries) {
+      if (name.startsWith(key)) return value;
     }
-    return false;
+    return null;
   }
 
-  static final _upiId = RegExp(r'([a-z0-9._-]+)@([a-z]+)');
-  static final _shopId = RegExp('gpay|paytm|bharatpe|phonepe|razorpay|rzp|payu|'
-      'vyapar|merchant|shop|store|mart|trader|enterprise|hotel|food|pvt|ltd');
+  /// A shop word anywhere in a UPI ID, such as 'demotiffins@...'.
+  static String? _shopWordInId(String id) {
+    final name = _idName(id);
+    for (final MapEntry(:key, :value) in shopWords.entries) {
+      for (final word in value.split('|')) {
+        if (word.length > 4 && !word.contains(' ') && name.contains(word)) return key;
+      }
+    }
+    return null;
+  }
+
+  static String _idName(String id) => _normalise(id.split('@').first).replaceAll(' ', '');
+
+  /// Brands without spaces. Short ones could be the start of a person's name.
+  static final _joinedBrands = {
+    for (final MapEntry(key: category, value: words) in brands.entries)
+      for (final word in words.split('|'))
+        if (word.replaceAll(' ', '').length > 4) word.replaceAll(' ', ''): category,
+  };
 
   static bool _sameWords(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);

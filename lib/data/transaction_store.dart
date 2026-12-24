@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../core/category_words.dart';
 import '../core/txn.dart';
 import 'database_key.dart';
 
@@ -151,8 +152,9 @@ class SqliteStore implements TransactionStore {
               where: "txn_key = ? AND payee_code = ''", whereArgs: [t.key]);
         }
         // Better rules may know the category now. Choices already made stay.
-        if (!t.needsReview) {
-          batch.update('transactions', {'category': t.category, 'needs_review': 0},
+        if (t.category != uncategorised) {
+          batch.update('transactions',
+              {'category': t.category, 'needs_review': t.needsReview ? 1 : 0},
               where: 'txn_key = ? AND needs_review = 1', whereArgs: [t.key]);
         }
       }
@@ -257,8 +259,10 @@ class MemoryStore implements TransactionStore {
       if (saved.payeeCode.isEmpty) {
         _txns[t.key] = _txns[t.key]!.withPayeeCode(t.payeeCode);
       }
-      if (saved.needsReview && !t.needsReview) {
-        _txns[t.key] = _txns[t.key]!.withCategory(t.category);
+      if (saved.needsReview && t.category != uncategorised) {
+        _txns[t.key] = t.needsReview
+            ? _txns[t.key]!.withLikely(t.category)
+            : _txns[t.key]!.withCategory(t.category);
       }
     }
     return _txns.length - before;

@@ -163,7 +163,7 @@ class CsvStatementParser {
       final secret = payeeSecret;
       final code = secret == null ? '' : payeeCode(d.text, secret);
       final category = categorizer.categorise(d.text, masked,
-          isCredit: isCredit, payeeCode: code);
+          isCredit: isCredit, amountPaise: signed.abs(), payeeCode: code);
       final base = '${isoDate(d.date)}|$signed|${d.balance ?? ''}|$masked';
       final occurrence = seen.update(base, (n) => n + 1, ifAbsent: () => 0);
       result.add(Txn(

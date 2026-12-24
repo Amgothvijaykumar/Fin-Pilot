@@ -249,7 +249,10 @@ class PaymentTile extends StatelessWidget {
         subtitle: Text(
             [
               dayLabel(txn.date),
-              txn.needsReview ? 'Needs a category' : txn.category,
+              if (txn.isLikely)
+                'Likely ${txn.category}'
+              else
+                txn.needsReview ? 'Needs a category' : txn.category,
               if (app.unusual.contains(txn.key)) 'Unusually high',
             ].join(' · '),
             maxLines: 2,

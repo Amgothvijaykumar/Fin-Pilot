@@ -122,7 +122,8 @@ class _TabsState extends State<_Tabs> {
                 app: widget.app,
                 onAdd: _add,
                 onSeePayments: () => _payments(PaymentFilter.all),
-                onSortPayments: () => _payments(PaymentFilter.needsCategory)),
+                onSortPayments: () => _payments(PaymentFilter.needsCategory),
+                onCheckLikely: () => _payments(PaymentFilter.likely)),
             PaymentsPage(
                 app: widget.app,
                 filter: _filter,

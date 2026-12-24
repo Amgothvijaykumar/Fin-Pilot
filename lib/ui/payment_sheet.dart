@@ -17,7 +17,7 @@ Future<void> showPayment(BuildContext context, AppState app, Txn txn) async {
     useSafeArea: true,
     builder: (context) => _PaymentSheet(txn, app.samePayee(txn).length),
   );
-  if (chosen == null || chosen == txn.category) return;
+  if (chosen == null || chosen == txn.category && !txn.needsReview) return;
   String message;
   try {
     final changed = await app.changeCategory(txn, chosen);
@@ -61,6 +61,11 @@ class _PaymentSheet extends StatelessWidget {
         row('Bank text', txn.description),
         const SizedBox(height: 24),
         Text('Category', style: text.titleMedium),
+        if (txn.isLikely) ...[
+          Text('Likely ${txn.category}. The bank does not say what this was, but small '
+              'payments like this mostly are. Tap the right one to confirm.'),
+          const SizedBox(height: 4),
+        ],
         Text(others == 0
             ? 'Used for later payments to the same payee too, if the bank shows one.'
             : 'Also applies to ${plural(others, 'other payment')} with the same payee.'),

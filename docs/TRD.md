@@ -32,6 +32,7 @@ lib/
     banks.dart                   Bank names, recognised by table headings
     transfers.dart               Finds possible own transfers
     app_copies.dart              Hides PhonePe copies of bank payments
+    upi_id.dart                  Tells shop UPI IDs from personal ones
     payee_code.dart              Private codes that link payments to one UPI ID
     category_words.dart          Brands, shop words and names used for sorting
     payee.dart                   Readable payment names, for display only
@@ -108,21 +109,33 @@ one of these rules, or to be named without asking the user.
 
 1. The category the user chose for this payee, found by its payee code, then its name
 2. The user's own money: slice atoms, or a payee equal to the user's full name
-3. A known brand, including its legal name (a credit from a brand is a refund)
-4. A word that describes the shop, such as "tiffin" or "kiranam"
+3. A known brand, including its legal name, in the text or at the start of the UPI ID
+   (a credit from a brand is a refund)
+4. A word that describes the shop, such as "tiffin" or "kiranam", in the text or the ID
 5. The last word of a name the bank cut short, if it fits only one category
-6. A person: a common name or family word, someone who has paid the user, or a UPI ID
+6. Likely food: up to Rs 200 to a shop of unknown kind, or up to Rs 50 to a stranger.
+   Not for family words or anyone who has paid the user
+7. A person: a common name or family word, someone who has paid the user, or a UPI ID
    made from a phone number or a name
+
+Step 6 is a guess, so it is saved with `needs_review` = 1 and shown as "Likely Food". It
+counts as Food in the totals until the user changes it. A UPI ID shows whether the payee
+is a shop, but not what it sells. The limits come from
+[NPCI's merchant figures](https://www.npci.org.in/product/ecosystem-statistics/upi) for
+November 2026: fast food, restaurants, bakeries, pan shops and sweet shops together had
+about as many payments as groceries, but smaller ones. The ID patterns in `upi_id.dart`
+come from real statements; no official list of them was found.
 
 Payments with one payee code share a category if the sorted ones all agree.
 
-Anything else stays "Uncategorised"; the app does not guess. UPI IDs are hidden before
-saving, so step 6 can use them only while a statement is being read. Adding a statement
+Anything else stays "Uncategorised". UPI IDs are hidden before
+saving, so these steps can use them only while a statement is being read. Adding a statement
 again fills in missing categories.
 
 Raise `Categorizer.rulesVersion` when the rules change: saved payments that still need
 a category are then sorted again. Categories already set are kept, except that own money
-(step 2) is corrected.
+(step 2) is corrected, and small payments under "People" can become likely food (step 6)
+unless the user chose "People".
 
 ### Payment apps
 
@@ -146,7 +159,7 @@ Database version: 4
 | `is_credit` | INTEGER | 1 = money in |
 | `balance_paise` | INTEGER | May be empty |
 | `category` | TEXT | |
-| `needs_review` | INTEGER | 1 = no category found |
+| `needs_review` | INTEGER | 1 = no category, or only a likely one |
 | `bank` | TEXT | Added in version 2; empty for older payments until imported again |
 | `payee_code` | TEXT | Added in version 4; the same for every payment to one UPI ID. Empty if there is no ID, or until imported again |
 
@@ -171,7 +184,7 @@ Any change to these tables must raise the database `version` and add an
 | Key is lost by accident | Automatic erase is turned off; an existing database never gets a new key | Done |
 | Cloud backup copies the data | `allowBackup="false"` | Done |
 | Someone uses the unlocked phone | App lock | F14 |
-| Statement PDFs left in Downloads | Reading locked PDFs directly | F15 |
+| Statement PDFs left in Downloads unlocked | Locked PDFs are read directly, so no unlocked copy is needed. The password is only passed to the PDF engine: never saved or logged | Done |
 | Release signed with the public debug key | Private signing key, kept out of Git | F20 |
 
 If the key is lost, the data cannot be recovered. The user must import again.
@@ -181,7 +194,7 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 78 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 89 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports
@@ -192,6 +205,7 @@ Run `flutter analyze` and `flutter test`. There are 78 tests, covering:
 - PhonePe copies of bank payments
 - the welcome, upload, search, category and delete steps, and every main screen on a
   small phone with large text
+- PDFs locked with a password: right, wrong and cancelled
 - transfer matching, the bank filter, and confirming or rejecting on screen
 
 **Checked by hand on a Nothing A142 (Android 16):** sample CSV, fake BOB and

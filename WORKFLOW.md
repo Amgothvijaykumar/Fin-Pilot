@@ -23,6 +23,32 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Likely food and UPI ID rules (F26)
+**Why:** many small food payments were under "People" or "Uncategorised", because the
+bank shows only a UPI ID or the seller's own name.
+**Changed:** the new `lib/core/upi_id.dart` tells shop IDs from personal IDs. Brands and
+shop words inside a UPI ID are used. A payment with no other clue is marked "Likely
+Food" if it is up to Rs 200 to a shop, or up to Rs 50 to a stranger. It counts as Food,
+is shown as likely, and Home has a card to check these. The limits are based on NPCI's
+merchant figures for November 2026. Saved payments are sorted again after the update,
+which can move small ones from "People" to "Likely Food".
+**Checked:** 89 tests. Three real statements, 431 payments: 295 sorted, 107 likely food,
+29 left to sort. Likely food is a guess and the user has not confirmed it. In the PhonePe
+statement, 34 of 53 payments up to Rs 200 to shops with a clear name were food, so expect
+some to be wrong. Installed on a phone but not opened there, so the upgrade of saved
+payments and the new card are only checked by automated tests.
+**Commit:** branch `feat/locked-pdfs`
+
+### 2026-12-25: Open locked PDFs (F15)
+**Why:** most banks lock their statements, and making an unlocked copy is slow and
+leaves a readable file on the phone.
+**Changed:** the upload page asks for the password when a PDF is locked, and asks again
+if it is wrong. The password is used once and never saved (`lib/data/pdf_statement.dart`,
+`lib/ui/upload_page.dart`).
+**Checked:** 82 tests, some with a really locked PDF. One-off checks: PDFs locked by
+macOS, and with AES-128 and AES-256. Not tested yet: a real locked bank statement.
+**Commit:** branch `feat/locked-pdfs`
+
 ### 2026-12-25: Recognise repeat payees (F22)
 **Why:** Bank of Baroda shows UPI IDs instead of names, so each payment to the same
 shop had to be sorted separately.

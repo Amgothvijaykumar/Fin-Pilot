@@ -9,12 +9,17 @@ String _sort(String raw, {bool credit = false, String own = ''}) =>
     Categorizer(const {}, own).categorise(raw, raw, isCredit: credit).category;
 
 Txn _txn(String text,
-        {bool credit = false, String category = uncategorised, bool? review}) =>
+        {bool credit = false,
+        String category = uncategorised,
+        bool? review,
+        int paise = 100000,
+        String code = ''}) =>
     Txn(
         key: text,
         date: DateTime(2026, 11),
         description: text,
-        amountPaise: 1000,
+        amountPaise: paise,
+        payeeCode: code,
         isCredit: credit,
         category: category,
         needsReview: review ?? category == uncategorised,
@@ -75,6 +80,73 @@ void main() {
       expect(id(shop), uncategorised, reason: shop);
     }
     expect(id('swiggy@axl'), 'Food');
+  });
+
+  group('likely food', () {
+    CategoryResult sort(String id, int paise, {String name = '[ID]'}) =>
+        Categorizer().categorise('UPI/111122223333/09:00:00/UPI/$id/Paym',
+            'UPI/XXXX3333/09:00:00/UPI/$name/Paym',
+            isCredit: false, amountPaise: paise);
+
+    test('is a small payment to a shop that the bank does not name', () {
+      for (final id in ['paytmqr1abc@ptys', 'q100000000@ybl', 'gpay-111000@okbizaxis']) {
+        final r = sort(id, 4000);
+        expect((r.category, r.needsReview), ('Food', true), reason: id);
+      }
+      expect(sort('q100000000@ybl', 20000).category, 'Food');
+      expect(sort('q100000000@ybl', 20001).category, uncategorised);
+    });
+
+    test('is a very small payment to a stranger, but not to family', () {
+      expect(sort('9000000001@axl', 5000).category, 'Food');
+      expect(sort('9000000001@axl', 5001).category, people);
+      String named(String name) => Categorizer()
+          .categorise('Paid to $name', 'Paid to $name', isCredit: false, amountPaise: 3000)
+          .category;
+      expect(named('Demo Kumar'), 'Food');
+      expect(named('Demo Uncle'), people);
+    });
+
+    test('gives way to a friend, a choice, or a clearer payment to that shop', () {
+      List<Txn> again(List<Txn> txns, [Map<String, String> chosen = const {}]) =>
+          Categorizer(chosen).sortAgain(txns);
+      final small = _txn('Paid to Demo Kumar', category: 'Food', review: true, paise: 3000);
+      expect(again([small]), isEmpty);
+      expect(
+          again([small, _txn('Received from Demo Kumar', credit: true, category: people)])
+              .single
+              .category,
+          people);
+      expect(again([small], {'D:DEMO KUMAR': 'Transport'}).single.category, 'Transport');
+
+      Txn hidden(int n, {String category = 'Food', bool review = true, bool credit = false}) =>
+          _txn('UPI/XXXX000$n/09:00:00/UPI/[ID]/Paym',
+              category: category, review: review, paise: 3000, code: 'abc', credit: credit);
+      expect(
+          again([hidden(1), hidden(2, category: 'Groceries', review: false)]).single.category,
+          'Groceries');
+      // A refund does not make a shop a person.
+      expect(again([hidden(1), hidden(3, category: uncategorised, credit: true)]), isEmpty);
+    });
+
+    test('changes small payments that were filed under People, unless chosen', () {
+      final old = _txn('Paid to Demo Kumar', category: people, paise: 3000);
+      expect(Categorizer().sortAgain([old]).single.isLikely, isTrue);
+      expect(Categorizer({'D:DEMO KUMAR': people}).sortAgain([old]), isEmpty);
+    });
+  });
+
+  test('a UPI ID can name the shop', () {
+    String id(String upi) => Categorizer()
+        .categorise('UPI/111122223333/09:00:00/UPI/$upi/Paym',
+            'UPI/XXXX3333/09:00:00/UPI/[ID]/Paym', isCredit: false, amountPaise: 90000)
+        .category;
+    expect(id('zeptonow123@hdfcbank'), 'Groceries');
+    expect(id('bookmyshow.rzp@axisbank'), 'Entertainment');
+    expect(id('sridemotiffins1@ybl'), 'Food');
+    expect(id('demo.medicals@okaxis'), 'Healthcare');
+    // Too short to trust: these could start a person's name.
+    expect(id('olademo@ybl'), people);
   });
 
   test("the user's own money is a transfer, not spending", () {

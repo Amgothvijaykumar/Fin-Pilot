@@ -5,6 +5,7 @@
 library;
 
 const people = 'People';
+const uncategorised = 'Uncategorised';
 
 /// Names of companies, including the legal names banks print. Checked first,
 /// so 'VISHAL MART' is Shopping although 'MART' alone means Groceries. Bank text
@@ -93,12 +94,14 @@ const businessWords = 'SHOP|STORE|STORES|STALL|CENTRE|CENTER|TRADERS|TRADING|AGE
     'ASSOCIATES|CONSTRUCTIONS|WORKS|POINT|WORLD|HOUSE|MALL|INN|TRUST|TEMPLE|'
     'FOUNDATION|SOCIETY|MERCHANT|RETAIL|SALON|PARLOUR|LAUNDRY|PAYMENTS|INDIA';
 
-/// Titles, family words and very common Indian names. They show that money went
-/// to a person when no shop word is present.
+/// Words for family and friends in a saved contact's name.
+const familyWords = 'SIS|SISTER|BRO|BROTHER|MOM|MUMMY|AMMA|DAD|DADDY|NANNA|PAPA|'
+    'UNCLE|AUNTY|AUNTIE|ANNA|ANNAYA|AKKA|TAMMUDU|CHELLI|BAVA|KAKA|KAKI|MAMA|BABAI|'
+    'PINNI|DIDI|BHAIYA|BHAI|BHABHI|CHACHA|DADA|THATA';
+
+/// Titles and very common Indian names. They show that money went to a person when
+/// no shop word is present.
 const personWords = 'MR|MRS|MS|SMT|SHRI|SO|DO|WO|KUM|'
-    'SIS|SISTER|BRO|BROTHER|MOM|MUMMY|AMMA|DAD|DADDY|NANNA|PAPA|UNCLE|AUNTY|AUNTIE|'
-    'ANNA|ANNAYA|AKKA|TAMMUDU|CHELLI|BAVA|KAKA|KAKI|MAMA|ATTA|BABAI|PINNI|DIDI|'
-    'BHAIYA|BHAI|BHABHI|CHACHA|DADA|THATA|'
     'KUMAR|KUMARI|SINGH|KAUR|REDDY|RAO|NAIDU|NAIK|NAYAK|SHARMA|VERMA|GUPTA|PATEL|'
     'YADAV|KHAN|BEGUM|SHAIK|SHAIKH|SHEIKH|SYED|MOHD|MOHAMMED|MOHAMMAD|MOHAMED|MD|ALI|'
     'AHMED|AHMAD|HUSSAIN|DEVI|BAI|LAL|DAS|PRASAD|GOUD|CHARY|CHOWDARY|CHOWDHURY|'

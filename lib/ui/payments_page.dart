@@ -9,7 +9,8 @@ enum PaymentFilter {
   all('All'),
   moneyIn('Money in'),
   moneyOut('Money out'),
-  needsCategory('Needs a category');
+  needsCategory('Needs a category'),
+  likely('Likely');
 
   const PaymentFilter(this.label);
   final String label;
@@ -18,7 +19,8 @@ enum PaymentFilter {
         all => true,
         moneyIn => t.isCredit,
         moneyOut => !t.isCredit,
-        needsCategory => t.needsReview,
+        needsCategory => t.needsReview && !t.isLikely,
+        likely => t.isLikely,
       };
 }
 

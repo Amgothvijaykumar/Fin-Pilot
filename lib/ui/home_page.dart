@@ -14,9 +14,10 @@ class HomePage extends StatelessWidget {
     required this.onAdd,
     required this.onSeePayments,
     required this.onSortPayments,
+    required this.onCheckLikely,
   });
   final AppState app;
-  final VoidCallback onAdd, onSeePayments, onSortPayments;
+  final VoidCallback onAdd, onSeePayments, onSortPayments, onCheckLikely;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +36,8 @@ class HomePage extends StatelessWidget {
     }
     final visible = app.visible;
     final summary = app.summary;
-    final review = visible.where((t) => t.needsReview).length;
+    final likely = visible.where((t) => t.isLikely).length;
+    final review = visible.where((t) => t.needsReview).length - likely;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       floatingActionButton: FloatingActionButton.extended(
@@ -65,6 +67,13 @@ class HomePage extends StatelessWidget {
             title: 'Sort ${plural(review, 'payment')}',
             subtitle: 'Give each a category for a clearer picture.',
             onTap: onSortPayments,
+          ),
+        if (likely > 0)
+          ActionCard(
+            icon: Icons.restaurant,
+            title: 'Check ${plural(likely, 'likely food payment')}',
+            subtitle: 'Small payments where the bank hides the shop. Counted as Food.',
+            onTap: onCheckLikely,
           ),
         if (summary.byCategory.isNotEmpty) ...[
           const SectionTitle('Where your money went'),
