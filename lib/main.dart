@@ -8,6 +8,7 @@ import 'core/categorizer.dart';
 import 'core/csv_statement_parser.dart';
 import 'core/money.dart';
 import 'core/txn.dart';
+import 'data/pdf_statement.dart';
 import 'data/transaction_store.dart';
 
 void main() {
@@ -70,19 +71,18 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _import() async {
     try {
-      // Android labels CSV files inconsistently, so any file can be picked.
+      // Android labels CSV files inconsistently, so any file can be picked;
+      // PDFs are recognised by their content.
       final file = await openFile();
       if (file == null || !mounted) return;
       setState(() => _busy = true);
       final bytes = await file.readAsBytes();
-      String text;
-      try {
-        text = utf8.decode(bytes);
-      } on FormatException {
-        text = latin1.decode(bytes);
-      }
-      final categorizer = Categorizer(await widget.store.corrections());
-      final result = CsvStatementParser(categorizer).parse(text);
+      final pdf = isPdf(bytes);
+      final parser =
+          CsvStatementParser(Categorizer(await widget.store.corrections()));
+      final result = pdf
+          ? parser.parsePdf(await readPdfWords(bytes))
+          : parser.parse(_decode(bytes));
       final added = await widget.store.addAll(result.transactions);
       await _reload();
       if (!mounted) return;
@@ -90,7 +90,9 @@ class _HomePageState extends State<HomePage> {
         '$added added',
         if (result.transactions.length > added)
           '${result.transactions.length - added} already imported',
-        if (result.skippedRows.isNotEmpty)
+        if (result.skippedRows.isNotEmpty && pdf)
+          '${result.skippedRows.length} rows could not be read'
+        else if (result.skippedRows.isNotEmpty)
           'could not read rows ${result.skippedRows.take(5).join(', ')}'
               '${result.skippedRows.length > 5 ? '…' : ''}',
         if (result.balanceMismatches > 0)
@@ -103,7 +105,15 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _say('Import failed. Please choose a CSV bank statement.');
+      _say('Import failed. Please choose a PDF or CSV bank statement.');
+    }
+  }
+
+  static String _decode(List<int> bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return latin1.decode(bytes);
     }
   }
 
@@ -184,7 +194,7 @@ class _HomePageState extends State<HomePage> {
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _busy ? null : _import,
           icon: const Icon(Icons.upload_file),
-          label: const Text('Import CSV'),
+          label: const Text('Import statement'),
         ),
         body: _busy
             ? const Center(child: CircularProgressIndicator())
@@ -193,7 +203,7 @@ class _HomePageState extends State<HomePage> {
                     child: Padding(
                       padding: EdgeInsets.all(32),
                       child: Text(
-                          'Import a CSV bank statement to begin.\n'
+                          'Import a PDF or CSV bank statement to begin.\n'
                           'Your data stays on this phone.',
                           textAlign: TextAlign.center),
                     ),

@@ -1,5 +1,6 @@
 import 'categorizer.dart';
 import 'money.dart';
+import 'pdf_table.dart';
 import 'pii_masker.dart';
 import 'txn.dart';
 
@@ -21,7 +22,7 @@ class ParseResult {
   final int balanceMismatches;
 }
 
-class _Columns {
+class StatementColumns {
   int? date, valueDate, description, debit, credit, amount, type, balance;
 
   bool get usable =>
@@ -39,55 +40,46 @@ class CsvStatementParser {
     for (final delimiter in [',', '\t', ';', '|']) {
       final rows = readDelimited(text, delimiter);
       for (var i = 0; i < rows.length && i < 60; i++) {
-        final columns = _detect(rows[i]);
-        if (columns.usable) return _read(rows, i + 1, columns);
+        final columns = detectColumns(rows[i]);
+        if (columns.usable) return _finish([_read(rows, i + 1, columns, {})]);
       }
     }
     throw const StatementFormatException(
         'Could not find the date, description and amount columns in this file.');
   }
 
-  _Columns _detect(List<String> row) {
-    final c = _Columns();
-    for (var i = 0; i < row.length; i++) {
-      final h =
-          row[i].toLowerCase().replaceAll(RegExp('[^a-z]+'), ' ').trim();
-      if (h.isEmpty) continue;
-      final words = h.split(' ');
-      final debit =
-          words.contains('dr') || words.contains('debit') || h.contains('withdrawal');
-      final credit =
-          words.contains('cr') || words.contains('credit') || h.contains('deposit');
-      if ((debit && credit) || h == 'type' || h == 'transaction type') {
-        c.type ??= i;
-      } else if (debit) {
-        c.debit ??= i;
-      } else if (credit) {
-        c.credit ??= i;
-      } else if (h.contains('balance') || h == 'bal') {
-        c.balance ??= i;
-      } else if (h == 'value date' || h == 'value dt') {
-        c.valueDate ??= i;
-      } else if (words.contains('date')) {
-        c.date ??= i;
-      } else if (h.contains('narration') ||
-          h.contains('description') ||
-          h.contains('particulars') ||
-          h.contains('remarks') ||
-          h == 'details' ||
-          h == 'transaction details') {
-        c.description ??= i;
-      } else if (words.contains('amount') || words.contains('amt')) {
-        c.amount ??= i;
-      }
+  /// Reads a PDF statement from the words on each page.
+  ParseResult parsePdf(List<List<PdfWord>> pages) {
+    final tables = extractTables(pages);
+    if (tables.isEmpty) {
+      throw const StatementFormatException(
+          'Could not find the transaction table in this PDF.');
     }
-    return c;
+    final seen = <String, int>{};
+    return _finish([
+      for (final rows in tables) _read(rows, 1, detectColumns(rows.first), seen),
+    ]);
   }
 
-  ParseResult _read(List<List<String>> rows, int start, _Columns c) {
+  ParseResult _finish(List<ParseResult> parts) {
+    final all = [for (final p in parts) ...p.transactions];
+    if (all.isEmpty) {
+      throw const StatementFormatException('No transactions were found in this file.');
+    }
+    return ParseResult(all, [for (final p in parts) ...p.skippedRows],
+        parts.fold(0, (sum, p) => sum + p.balanceMismatches));
+  }
+
+  static final _balanceRow = RegExp(
+      r'^(?:opening|closing) bal|^(?:balance )?[bc]/f\b|(?:brought|carried) forward',
+      caseSensitive: false);
+
+  ParseResult _read(List<List<String>> rows, int start, StatementColumns c,
+      Map<String, int> seen) {
     final result = <Txn>[];
     final skipped = <int>[];
-    final seen = <String, int>{};
+    // Every balance in order, with the change that led to it if known.
+    final balances = <(int?, int?)>[];
     final dateColumn = (c.date ?? c.valueDate)!;
 
     for (var i = start; i < rows.length; i++) {
@@ -125,6 +117,11 @@ class CsvStatementParser {
           }
         }
       }
+      final balance = parsePaise(cell(c.balance));
+      if (signed == null && _balanceRow.hasMatch(cell(c.description))) {
+        balances.add((null, balance));
+        continue;
+      }
       if (signed == null) {
         skipped.add(i + 1);
         continue;
@@ -133,7 +130,7 @@ class CsvStatementParser {
       final raw = cell(c.description);
       final masked = maskPii(raw);
       final isCredit = signed > 0;
-      final balance = parsePaise(cell(c.balance));
+      balances.add((signed, balance));
       final category = categorizer.categorise(raw, masked, isCredit: isCredit);
       final base = '${isoDate(date)}|$signed|${balance ?? ''}|$masked';
       final occurrence = seen.update(base, (n) => n + 1, ifAbsent: () => 0);
@@ -148,30 +145,65 @@ class CsvStatementParser {
         needsReview: category.needsReview,
       ));
     }
-    if (result.isEmpty) {
-      throw const StatementFormatException('No transactions were found in this file.');
-    }
-    return ParseResult(result, skipped, _balanceMismatches(result));
+    return ParseResult(result, skipped, _balanceMismatches(balances));
   }
 
-  static int _balanceMismatches(List<Txn> txns) {
-    int count(List<Txn> list) {
-      var bad = 0;
+  static int _balanceMismatches(List<(int?, int?)> balances) {
+    (int, int) count(List<(int?, int?)> list) {
+      var good = 0, bad = 0;
       for (var i = 1; i < list.length; i++) {
-        final before = list[i - 1].balancePaise;
-        final after = list[i].balancePaise;
-        if (before == null || after == null) continue;
-        final change = list[i].isCredit ? list[i].amountPaise : -list[i].amountPaise;
-        if (before + change != after) bad++;
+        final before = list[i - 1].$2;
+        final (change, after) = list[i];
+        if (before == null || after == null || change == null) continue;
+        before + change == after ? good++ : bad++;
       }
-      return bad;
+      return (good, bad);
     }
 
-    // Some banks list the newest transaction first.
-    final forward = count(txns);
-    final backward = count(txns.reversed.toList());
-    return forward < backward ? forward : backward;
+    // Some banks list the newest transaction first, so use the order that
+    // explains more balances.
+    final forward = count(balances);
+    final backward = count(balances.reversed.toList());
+    return backward.$1 > forward.$1 ? backward.$2 : forward.$2;
   }
+}
+
+/// Finds which heading is in which column.
+StatementColumns detectColumns(List<String> row) {
+  final c = StatementColumns();
+  for (var i = 0; i < row.length; i++) {
+    final h =
+        row[i].toLowerCase().replaceAll(RegExp('[^a-z]+'), ' ').trim();
+    if (h.isEmpty) continue;
+    final words = h.split(' ');
+    final debit =
+        words.contains('dr') || words.contains('debit') || h.contains('withdrawal');
+    final credit =
+        words.contains('cr') || words.contains('credit') || h.contains('deposit');
+    if ((debit && credit) || h == 'type' || h == 'transaction type') {
+      c.type ??= i;
+    } else if (debit) {
+      c.debit ??= i;
+    } else if (credit) {
+      c.credit ??= i;
+    } else if (h.contains('balance') || h == 'bal') {
+      c.balance ??= i;
+    } else if (h == 'value date' || h == 'value dt') {
+      c.valueDate ??= i;
+    } else if (words.contains('date')) {
+      c.date ??= i;
+    } else if (h.contains('narration') ||
+        h.contains('description') ||
+        h.contains('particulars') ||
+        h.contains('remarks') ||
+        h == 'details' ||
+        h == 'transaction details') {
+      c.description ??= i;
+    } else if (words.contains('amount') || words.contains('amt')) {
+      c.amount ??= i;
+    }
+  }
+  return c;
 }
 
 /// Reads Indian day-first dates and ISO dates. Returns null if invalid.

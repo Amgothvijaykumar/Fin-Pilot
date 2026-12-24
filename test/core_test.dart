@@ -60,6 +60,15 @@ void main() {
     expect(result.balanceMismatches, 1);
   });
 
+  test('newest-first statements pass the balance check', () {
+    final result = parse('Date,Description,Debit,Credit,Balance\n'
+        '03/11/2026,B,50.00,,850.00\n'
+        '02/11/2026,A,100.00,,900.00\n'
+        '01/11/2026,Opening Balance,,,1000.00\n');
+    expect(result.transactions, hasLength(2));
+    expect(result.balanceMismatches, 0);
+  });
+
   test('amount plus Dr/Cr layout works', () {
     final result = parse('Txn Date;Particulars;Amount;Dr/Cr\n'
         '01-11-2026;SALARY;1000;CR\n02-11-2026;UBER;200;DR\n');

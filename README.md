@@ -21,13 +21,15 @@ and import it.
 - [x] CSV import, ID masking, duplicate protection, balance check
 - [x] Keyword categories, corrections that are remembered
 - [x] Monthly totals, unusual spending, EMI formula, affordability check
-- [ ] PDF import for two banks
+- [x] PDF import: Bank of Baroda (text PDFs, unlocked)
+- [ ] PDF import: Jio Payments Bank
 - [ ] Embedding and local LLM categorisation
 - [ ] Chat with the four agents, and RAG
 - [ ] Product price API
 
 ## Known limits
 
+- Importing the same month as both PDF and CSV can add payments twice.
 - People's names in descriptions are not masked.
 - The database is private to the app but not yet encrypted.
 - All credits except self transfers count as income, including refunds.

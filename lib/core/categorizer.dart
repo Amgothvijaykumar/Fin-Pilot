@@ -58,7 +58,9 @@ class Categorizer {
   static String merchantKey(String description, bool isCredit) {
     const noise = {
       'UPI', 'POS', 'NEFT', 'IMPS', 'RTGS', 'ACH', 'DR', 'CR', 'REF', 'NO',
-      'TO', 'BY', 'FROM', 'TRANSFER', 'PAYMENT', 'ID', 'XXXX',
+      'TO', 'BY', 'FROM', 'TRANSFER', 'ID', 'XXXX',
+      // Banks cut "Payment from ..." short; it does not name a payee.
+      'PAY', 'PAYM', 'PAYME', 'PAYMEN', 'PAYMENT',
     };
     final words = _normalise(description)
         .split(' ')
