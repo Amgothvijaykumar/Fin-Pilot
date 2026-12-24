@@ -32,8 +32,10 @@ and import it.
 - [x] Encrypted database, with the key held by the Android Keystore
 - [x] Bank filter, and transfers between own accounts
 - [x] Welcome screen, profile, guided upload, payment search
+- [x] App lock with the phone's fingerprint or PIN
+- [x] Advisor: monthly plan, purchase check, government rules with sources
 - [ ] Embedding and local LLM categorisation
-- [ ] Chat with the four agents, and RAG
+- [ ] Chat with the four agents, using a local LLM
 - [ ] Product price API
 
 ## Known limits

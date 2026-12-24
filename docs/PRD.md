@@ -44,23 +44,25 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F7 | Categories by keyword, with remembered corrections | ✅ | A correction applies to other payments to the same payee |
 | F8 | Monthly dashboard | ✅ | Shows income, spending, savings and categories |
 | F9 | Flag unusually high spending | ✅ | Only the unusual food order in the sample is flagged |
-| F10 | "Can I afford it?" check | ✅ | Keeps a 3-month reserve and explains the answer |
+| F10 | "Can I afford it?" check and monthly plan | ✅ | Shows what can be spent, what cannot, why, and how to get there. Keeps a 3-month reserve |
 | F11 | Encrypted database | ✅ | The file on the phone cannot be read without the key |
 | F12 | Transfers between own accounts | 🟡 | BOB to Jio is not counted as income or spending once confirmed (not tried on real transfers yet) |
 | F13 | Record and filter by bank | 🟡 | Totals can be shown for one bank or all |
-| F14 | App lock (fingerprint or PIN) | ⬜ | The app cannot be opened without it |
+| F14 | App lock (fingerprint or PIN), turned on in Profile | ✅ | The app cannot be opened without it (confirmed on a phone) |
 | F15 | Password-protected PDFs | 🟡 | The app asks for the password and does not save it (so far: made-up locked PDFs only) |
 | F16 | EMI calculator screen | 🟡 | The formula is done and tested; it needs a screen |
 | F17 | Smarter categories with on-device AI | ⬜ | Fewer payments are left "Uncategorised" |
-| F18 | Chat with four agents, using the user's own data (RAG) | ⬜ | Answers use figures calculated by the app |
+| F18 | Chat with four agents, using the user's own data (RAG) | 🟡 | Answers use figures calculated by the app (so far: known kinds of question, without a language model) |
 | F19 | Product price lookup | ⬜ | Fills in the price for "Can I afford it?" |
 | F20 | Release version | ⬜ | Signed with a private key and tested on a phone |
 | F21 | Import State Bank of India PDF | 🟡 | Totals match a real statement (so far: fake statements only) |
 | F23 | Import other banks' PDFs by their structure | ✅ | PhonePe, slice and most text PDFs with a headed table import (real PhonePe and slice totals match) |
 | F24 | Count a payment once when PhonePe and the bank both list it | 🟡 | Importing both does not change the totals (so far: automated tests only) |
-| F25 | Welcome, profile and guided upload, with Home, Payments, Plan and Profile tabs | 🟡 | A new user can add a statement without help (so far: automated tests only) |
+| F25 | Welcome, profile and guided upload, with a profile page | 🟡 | A new user can add a statement without help (so far: automated tests only) |
 | F26 | Sort payments by brand, shop words, UPI ID, people and own money, and mark small unclear ones as likely food | 🟡 | Real statements: 29 of 431 payments left to sort, down from 392. Another 107 are marked likely food (not yet confirmed by the user) |
 | F22 | Recognise repeat payees | 🟡 | One correction applies to a payee whose UPI ID is hidden (works on a real statement in tests; not yet tried in the app) |
+| F27 | Dashboard design: Dashboard, Advisor, Activity, Import | 🟡 | Matches the design given by the user (so far: viewed with made-up data only) |
+| F28 | Government rules with sources, searched on the phone | 🟡 | Answers show the rule, its source and when it was checked. Rules must be updated by hand with a new version of the app |
 
 ## 5. Order of work
 
@@ -92,6 +94,8 @@ imported, and every later feature relies on those totals.
 ## 8. Known limits
 
 - People's names in descriptions are not hidden.
+- Government rules are only as new as the app. Each shows when it was checked, and warns
+  once its period is over.
 - Payments imported before banks were recorded need their statement imported
   again before transfers can be found.
 - All credits except self transfers count as income, including refunds.

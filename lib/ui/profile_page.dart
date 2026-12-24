@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/phone_lock.dart';
+import 'lock_page.dart';
 import 'widgets.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -26,6 +28,17 @@ class ProfilePage extends StatelessWidget {
     if (name != null && context.mounted) {
       await _try(context, () => app.saveName(name));
     }
+  }
+
+  Future<void> _setLock(BuildContext context, bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await _try(context, () async {
+      final result = await app.setLock(on);
+      final text = result == UnlockResult.unlocked
+          ? 'App lock is ${on ? 'on' : 'off'}'
+          : unlockProblem(result);
+      if (text != null) messenger.showSnackBar(SnackBar(content: Text(text)));
+    });
   }
 
   Future<bool> _confirm(
@@ -70,11 +83,20 @@ class ProfilePage extends StatelessWidget {
         'This removes your name, every payment and every category you set from '
             'this phone. It cannot be undone.',
         'Delete everything');
-    if (yes && context.mounted) await _try(context, app.deleteEverything);
+    if (!yes || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    await _try(context, () async {
+      await app.deleteEverything();
+      // The welcome page is now behind this one.
+      navigator.popUntil((route) => route.isFirst);
+    });
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: app, builder: (context, _) => _page(context));
+
+  Widget _page(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final saved = app.savedBanks;
     return Scaffold(
@@ -129,13 +151,21 @@ class ProfilePage extends StatelessWidget {
           onSelectionChanged: (s) => _try(context, () => app.saveTheme(s.first)),
         ),
         const SectionTitle('Privacy'),
-        const Card(
+        Card(
+          clipBehavior: Clip.antiAlias,
           child: Column(children: [
-            ListTile(
-                leading: IconBadge(Icons.lock_outline),
+            SwitchListTile(
+                secondary: const IconBadge(Icons.fingerprint),
+                title: const Text('App lock'),
+                subtitle: const Text(
+                    'Ask for your fingerprint or phone PIN to open FinPilot.'),
+                value: app.lockOn,
+                onChanged: (on) => _setLock(context, on)),
+            const ListTile(
+                leading: IconBadge(Icons.enhanced_encryption_outlined),
                 title: Text('Encrypted on this phone'),
                 subtitle: Text('Your payments are not sent anywhere.')),
-            ListTile(
+            const ListTile(
                 leading: IconBadge(Icons.visibility_off_outlined),
                 title: Text('Account numbers hidden'),
                 subtitle: Text('Long numbers and UPI IDs are masked before saving.')),

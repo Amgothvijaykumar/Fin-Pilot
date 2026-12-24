@@ -12,13 +12,15 @@ Last updated: 2026-12-25 · What the product should do is in [PRD.md](PRD.md).
 | Database | `sqflite_sqlcipher` | SQLite with AES-256 encryption |
 | Key storage | `flutter_secure_storage` | Protects the key with the Android Keystore |
 | Payee codes | `crypto` | HMAC-SHA256, from the Dart team |
+| App lock | `local_auth` | Uses the phone's own fingerprint, face or PIN; from the Flutter team |
+| Opening a source | `url_launcher` | Uses the phone's browser, so the app needs no internet permission; from the Flutter team |
 | File picker | `file_selector` | Uses Android's own picker; needs no storage permission |
 
 ## 2. Structure
 
 ```
 lib/
-  main.dart                      Starts the app; welcome screen or the four tabs
+  main.dart                      Starts the app; welcome screen or the tabs
   app_state.dart                 What the screens show and every change they make
   ui/                            Screens, shared widgets and the theme
   core/                          Rules only: no screens, files or database
@@ -36,8 +38,13 @@ lib/
     payee_code.dart              Private codes that link payments to one UPI ID
     category_words.dart          Brands, shop words and names used for sorting
     payee.dart                   Readable payment names, for display only
+    spending_plan.dart           Usual month, purchase check, latest balance
+    gov_rules.dart               Government rules with their sources and dates
+    rule_search.dart             Finds the rules that match a question
+    ask.dart                     Answers known kinds of question
   data/
     pdf_statement.dart           Opens a PDF and gets its words
+    phone_lock.dart              Asks for the phone's fingerprint or PIN
     transaction_store.dart       Encrypted database, and a test version
     database_key.dart            Creates and loads the key
 ```
@@ -137,6 +144,24 @@ a category are then sorted again. Categories already set are kept, except that o
 (step 2) is corrected, and small payments under "People" can become likely food (step 6)
 unless the user chose "People".
 
+### The plan and the rules
+
+- **Usual month:** the average of whole months. A first or last month that the statement
+  only partly covers is left out, unless there is nothing else.
+- **Limit for wants:** income, less needs, other payments (people, cash, no category) and
+  the savings goal. The goal starts at 20% and the user can change it.
+- **Purchase:** three months of usual spending are kept aside. The lower end of the 3 to 6
+  months advised by the National Centre for Financial Education is used.
+- **Balance:** taken from the last payment of each bank. It is left empty if the last
+  payment of the day is not clear.
+- **Rules (retrieval):** `rule_search.dart` ranks the rules with BM25. The matching rule is
+  shown as written, with its source. No language model is used, so nothing is made up, but
+  unusual questions may not be understood.
+
+**To update a rule:** read its source, edit `gov_rules.dart`, and change `rulesChecked` once
+all rules were checked. `until` is the end of a known period; after it, the app says the
+rule may have changed. The savings rates end on 31 December 2026.
+
 ### Payment apps
 
 PhonePe lists payments made from a bank account, so the bank lists them too.
@@ -168,7 +193,7 @@ Database version: 4
 **rejected_transfers** (version 2): `pair` (TEXT, primary key)
 
 **settings** (version 3): `name` (TEXT, primary key), `value` (TEXT). Holds the
-user's name, the theme, and whether the welcome screen is done. It is encrypted with
+user's name, the theme, the app lock, hidden alerts, and whether the welcome screen is done. It is encrypted with
 the rest and cleared by "Delete everything".
 
 Any change to these tables must raise the database `version` and add an
@@ -183,7 +208,7 @@ Any change to these tables must raise the database `version` and add an
 | A hidden UPI ID is worked out from its payee code | HMAC-SHA256 with a secret made from the database key, which is not in the database. A plain hash would let phone numbers be guessed | Done |
 | Key is lost by accident | Automatic erase is turned off; an existing database never gets a new key | Done |
 | Cloud backup copies the data | `allowBackup="false"` | Done |
-| Someone uses the unlocked phone | App lock | F14 |
+| Someone uses the unlocked phone | Optional app lock: at opening and after 30 seconds away. It stays closed if the phone cannot check. It hides the app's contents in recent apps. It guards the screens only; the database key does not depend on it | Done |
 | Statement PDFs left in Downloads unlocked | Locked PDFs are read directly, so no unlocked copy is needed. The password is only passed to the PDF engine: never saved or logged | Done |
 | Release signed with the public debug key | Private signing key, kept out of Git | F20 |
 
@@ -194,7 +219,7 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 89 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 115 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports
@@ -206,6 +231,8 @@ Run `flutter analyze` and `flutter test`. There are 89 tests, covering:
 - the welcome, upload, search, category and delete steps, and every main screen on a
   small phone with large text
 - PDFs locked with a password: right, wrong and cancelled
+- the monthly plan, purchase check, questions and rule search
+- the app lock: opening, time away, Back, open dialogs, and the setting
 - transfer matching, the bank filter, and confirming or rejecting on screen
 
 **Checked by hand on a Nothing A142 (Android 16):** sample CSV, fake BOB and

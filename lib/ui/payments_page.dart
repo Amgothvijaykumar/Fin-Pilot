@@ -55,7 +55,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
     final app = widget.app;
     if (app.txns.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Payments')),
+        appBar: AppBar(title: const Text('Activity')),
         body: EmptyState(
           icon: Icons.receipt_long_outlined,
           title: 'No payments yet',
@@ -74,7 +74,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
           t,
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Payments')),
+      appBar: AppBar(title: const Text('Activity')),
       body: CustomScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
@@ -87,7 +87,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search this month',
+                  hintText: 'Search these payments',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: words.isEmpty
                       ? null

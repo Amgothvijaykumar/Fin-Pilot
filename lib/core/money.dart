@@ -40,3 +40,9 @@ String formatInr(int paise) {
   final fraction = (abs % 100).toString().padLeft(2, '0');
   return '${paise < 0 ? '-' : ''}₹$grouped.$fraction';
 }
+
+/// Whole rupees, for estimates, e.g. 1234567 paise -> ₹12,346
+String formatRupees(int paise) {
+  final whole = formatInr((paise / 100).round() * 100);
+  return whole.substring(0, whole.length - 3);
+}

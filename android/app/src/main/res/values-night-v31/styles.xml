@@ -3,7 +3,7 @@
     <!-- Android 12 and later draw the launch screen themselves. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
-        <item name="android:windowSplashScreenBackground">#12355B</item>
+        <item name="android:windowSplashScreenBackground">#1F4E3D</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

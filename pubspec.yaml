@@ -15,6 +15,8 @@ dependencies:
   pdfrx: ^3.8.2
   sqflite_sqlcipher: ^3.4.1
   flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.4
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

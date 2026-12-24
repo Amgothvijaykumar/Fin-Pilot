@@ -17,6 +17,10 @@ const _months = [
 String monthLabel(String key) =>
     '${_months[int.parse(key.substring(5)) - 1]} ${key.substring(0, 4)}';
 
+/// '2026-11' as 'Nov 2026'.
+String shortMonth(String key) =>
+    '${monthLabel(key).substring(0, 3)} ${key.substring(0, 4)}';
+
 /// '24 Dec 2026'.
 String dayLabel(DateTime d) =>
     '${d.day} ${_months[d.month - 1].substring(0, 3)} ${d.year}';
@@ -70,13 +74,11 @@ class BrandMark extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-              colors: [brandDark, brandLight],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight),
+          color: brandGreen,
           borderRadius: BorderRadius.circular(size * 0.28),
         ),
-        child: Icon(Icons.navigation, color: Colors.white, size: size * 0.58),
+        child: Icon(Icons.account_balance_wallet_outlined,
+            color: Colors.white, size: size * 0.55),
       );
 }
 
@@ -161,50 +163,66 @@ class EmptyState extends StatelessWidget {
       );
 }
 
-/// A row of month and bank menus that filter Home and Payments.
+/// Month and bank choices that filter Dashboard and Activity.
 class PeriodBar extends StatelessWidget {
   const PeriodBar({super.key, required this.app});
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+  Widget build(BuildContext context) {
+    final recent = app.months.take(2).toList();
+    final older = app.months.skip(2).toList();
+    final olderShown = !app.threeMonths && older.contains(app.month);
+    return Wrap(spacing: 8, children: [
+      for (final m in recent)
+        ChoiceChip(
+            label: Text(shortMonth(m)),
+            selected: !app.threeMonths && app.month == m,
+            onSelected: (_) => app.showMonth(m)),
+      if (app.months.length > 1)
+        ChoiceChip(
+            label: Text(app.months.length == 2 ? '2 months' : '3 months'),
+            selected: app.threeMonths,
+            onSelected: (_) => app.showThreeMonths()),
+      if (older.isNotEmpty)
         _Menu(
-          icon: Icons.calendar_today_outlined,
-          tooltip: 'Choose a month',
-          label: monthLabel(app.month!),
-          options: {for (final m in app.months) m: monthLabel(m)},
-          selected: app.month!,
+          tooltip: 'Choose an older month',
+          label: olderShown ? shortMonth(app.month!) : 'Older',
+          options: {for (final m in older) m: monthLabel(m)},
+          selected: olderShown ? app.month! : '',
+          isActive: olderShown,
           onSelected: app.showMonth,
         ),
-        if (app.bankNames.length > 1)
-          _Menu(
-            icon: Icons.account_balance_outlined,
-            tooltip: 'Choose a bank',
-            label: app.bank == null ? 'All banks' : bankLabel(app.bank!),
-            // A bank name can be empty, so "all" needs a value of its own.
-            options: {
-              _allBanks: 'All banks',
-              for (final b in app.bankNames) b: bankLabel(b),
-            },
-            selected: app.bank ?? _allBanks,
-            onSelected: (b) => app.showBank(b == _allBanks ? null : b),
-          ),
-      ]);
+      if (app.bankNames.length > 1)
+        _Menu(
+          tooltip: 'Choose a bank',
+          label: app.bank == null ? 'All banks' : bankLabel(app.bank!),
+          // A bank name can be empty, so "all" needs a value of its own.
+          options: {
+            _allBanks: 'All banks',
+            for (final b in app.bankNames) b: bankLabel(b),
+          },
+          selected: app.bank ?? _allBanks,
+          isActive: app.bank != null,
+          onSelected: (b) => app.showBank(b == _allBanks ? null : b),
+        ),
+    ]);
+  }
 
   static const _allBanks = '*';
 }
 
 class _Menu extends StatelessWidget {
   const _Menu({
-    required this.icon,
     required this.tooltip,
     required this.label,
     required this.options,
     required this.selected,
+    required this.isActive,
     required this.onSelected,
   });
-  final IconData icon;
   final String tooltip, label, selected;
+  final bool isActive;
   final Map<String, String> options;
   final ValueChanged<String> onSelected;
 
@@ -218,18 +236,80 @@ class _Menu extends StatelessWidget {
             CheckedPopupMenuItem(
                 value: e.key, checked: e.key == selected, child: Text(e.value)),
         ],
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(24)),
+        child: Builder(builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          final color = isActive ? scheme.onPrimary : scheme.onSurface;
+          return Container(
+            // Lines up with the chips, which have 48 pixels to tap.
+            constraints: const BoxConstraints(minHeight: 32),
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.only(left: 16, right: 8),
+            decoration: BoxDecoration(
+                color: isActive ? scheme.primary : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(24)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                  child: Text(label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w600, color: color))),
+              Icon(Icons.arrow_drop_down, color: color),
+            ]),
+          );
+        }),
+      );
+}
+
+/// A small rounded label.
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, this.icon, this.color, this.onColor, this.onTap});
+  final String text;
+  final IconData? icon;
+  final Color? color, onColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = onColor ?? scheme.onSecondaryContainer;
+    return Material(
+      color: color ?? scheme.secondaryContainer,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: onTap == null ? 4 : 8),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 8),
-            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-            const Icon(Icons.arrow_drop_down),
+            if (icon != null) ...[
+              Icon(icon, size: 16, color: ink),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+                child: Text(text,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelLarge
+                        ?.copyWith(color: ink))),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A card with the usual space inside.
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.children, this.color});
+  final List<Widget> children;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        color: color,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
       );
 }
@@ -265,8 +345,8 @@ class PaymentTile extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               '${txn.isCredit ? '+' : '-'}${formatInr(txn.amountPaise)}',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: txn.isCredit ? moneyIn(context) : null),
+              style: amountStyle(Theme.of(context).textTheme.titleSmall)
+                  ?.copyWith(color: txn.isCredit ? moneyIn(context) : null),
             ),
           ),
         ),

@@ -84,10 +84,10 @@ void main() {
     expect(bankFromHeadings(['DATE', 'NARRATION', 'DEBIT', 'CREDIT', 'BALANCE']), isNull);
   });
 
-  /// The month's (money in, money out) as shown on Home.
+  /// The month's (income, spending) as shown on Dashboard.
   (String?, String?) totals(WidgetTester tester) => (
-        tester.widget<Text>(find.byKey(const ValueKey('Money in'))).data,
-        tester.widget<Text>(find.byKey(const ValueKey('Money out'))).data,
+        tester.widget<Text>(find.byKey(const ValueKey('Total income'))).data,
+        tester.widget<Text>(find.byKey(const ValueKey('Total spent'))).data,
       );
 
   Future<MemoryStore> openApp(WidgetTester tester) async {
@@ -99,6 +99,10 @@ void main() {
       txn('in', 5, 500, jioPaymentsBank, credit: true),
       txn('food', 6, 200, jioPaymentsBank),
     ]);
+    tester.view
+      ..physicalSize = const Size(400, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(FinPilotApp(store: store));
     await tester.pumpAndSettle();
     return store;

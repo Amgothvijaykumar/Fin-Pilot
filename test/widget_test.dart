@@ -8,6 +8,7 @@ import 'package:finpilot_ai/core/txn.dart';
 import 'package:finpilot_ai/data/transaction_store.dart';
 import 'package:finpilot_ai/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -83,7 +84,7 @@ void main() {
     expect(find.textContaining('stays on this phone'), findsOneWidget);
     await tester.enterText(find.byType(TextField), ' Demo ');
     await _tapText(tester, 'Get started');
-    expect(find.text('Hello, Demo'), findsOneWidget);
+    expect(find.text('Add your first statement'), findsOneWidget);
 
     await _tapText(tester, 'Add statement');
     await _chooseBank(tester, 'Choose file');
@@ -102,7 +103,7 @@ void main() {
     final store = MemoryStore();
     await _open(tester, store);
     await _tapText(tester, 'Get started');
-    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('Add your first statement'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await _open(tester, store);
     expect(find.text('Get started'), findsNothing);
@@ -166,7 +167,7 @@ void main() {
     final store = await _savedStore();
     await store.addAll([_txn('d', 'UPI/XXXX3333/demo shop/[ID]', 5000, day: 2)]);
     await _open(tester, store);
-    await _tapText(tester, 'Payments');
+    await _tapText(tester, 'Activity');
     await _tapText(tester, 'demo shop');
     await _tapText(tester, 'Groceries');
     expect(find.text('Saved 2 payments to this payee as Groceries'), findsOneWidget);
@@ -192,7 +193,7 @@ void main() {
 
   testWidgets('payments can be searched and filtered', (tester) async {
     await _open(tester, await _savedStore());
-    await _tapText(tester, 'Payments');
+    await _tapText(tester, 'Activity');
     expect(find.text('3 payments'), findsOneWidget);
     await _tapText(tester, 'Money in');
     expect(find.text('1 payment'), findsOneWidget);
@@ -215,7 +216,8 @@ void main() {
   testWidgets('one bank, then everything, can be deleted', (tester) async {
     final store = await _savedStore();
     await _open(tester, store);
-    await _tapText(tester, 'Profile');
+    await tester.tap(find.byTooltip('Profile and settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove Bank B'));
     await tester.pumpAndSettle();
     await _tapText(tester, 'Cancel');
@@ -246,17 +248,119 @@ void main() {
 
     await _open(tester, await _savedStore());
     expect(tester.takeException(), isNull, reason: 'home');
-    for (final icon in [
-      Icons.receipt_long_outlined, Icons.shopping_bag_outlined, Icons.person_outline,
-    ]) {
-      await tester.tap(find.descendant(
-          of: find.byType(NavigationBar), matching: find.byIcon(icon)));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull, reason: '$icon');
+    for (final label in ['Advisor', 'Activity']) {
+      await _tapText(tester, label);
+      expect(tester.takeException(), isNull, reason: label);
     }
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profile and settings'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'profile');
     await _tapText(tester, 'Add');
     expect(find.text('Choose your statement'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'upload');
+  });
+
+  /// Two whole months with an income, needs, wants and one very high payment.
+  Future<MemoryStore> planStore() async {
+    final store = MemoryStore();
+    await store.saveSetting('welcomed', 'yes');
+    Txn t(String key, int month, int day, int rupees, String category,
+            {bool credit = false, int? balance}) =>
+        Txn(
+            key: key,
+            date: DateTime(2026, month, day),
+            description: 'Paid to Demo $category',
+            amountPaise: rupees * 100,
+            isCredit: credit,
+            balancePaise: balance == null ? null : balance * 100,
+            category: category,
+            needsReview: false,
+            bank: 'Bank A');
+    await store.addAll([
+      for (final m in [10, 11]) ...[
+        t('$m-a', m, 1, 40000, 'Salary', credit: true),
+        t('$m-b', m, 2, 20000, 'Rent'),
+        for (var d = 10; d < 14; d++) t('$m-$d', m, d, 1000, 'Food'),
+        t('$m-c', m, 29, 2000, 'Shopping', balance: 60000 + m),
+      ],
+      t('high', 11, 20, 8000, 'Food'),
+    ]);
+    return store;
+  }
+
+  testWidgets('a price is explained: what, why, how and the rules', (tester) async {
+    await _open(tester, await planStore());
+    await _tapText(tester, 'Can I afford a MacBook Air?');
+    expect(find.text('MacBook Air'), findsOneWidget);
+    // The balance comes from the statement and can be changed.
+    expect(find.text('60,011.00'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Price'), '90000');
+    await _tapText(tester, 'Check');
+    // Spends 30,000 a month and keeps 10,000, so the reserve is 90,000.
+    expect(find.text('Not yet. Save for about 12 months'), findsOneWidget);
+    expect(find.text('Do not spend'), findsOneWidget);
+    expect(find.text('₹1,19,989'), findsOneWidget); // still to save
+    expect(find.textContaining('a quarter less on Food'), findsOneWidget);
+    expect(find.text('Keep 3 to 6 months of expenses for emergencies'), findsOneWidget);
+    expect(find.text('A lender must show the full cost of a loan'), findsOneWidget);
+    expect(find.textContaining('GST on'), findsNothing); // not an air conditioner
+  });
+
+  testWidgets('the monthly plan follows the savings goal', (tester) async {
+    await _open(tester, await planStore());
+    await _tapText(tester, 'Advisor');
+    expect(find.text('₹12,000 a month'), findsOneWidget); // 40,000 - 20,000 - 8,000
+    expect(find.textContaining('inside this plan'), findsOneWidget);
+    await tester.tapAt(tester.getTopRight(find.byType(Slider)) + const Offset(-20, 24));
+    await tester.pumpAndSettle();
+    expect(find.text('There is nothing left for wants'), findsOneWidget);
+    expect(find.textContaining('too much for this plan'), findsOneWidget);
+  });
+
+  testWidgets('questions are answered, with sources for rules', (tester) async {
+    await _open(tester, await planStore());
+    await tester.enterText(find.byType(TextField), 'can they charge me to close a loan early');
+    await tester.tap(find.byTooltip('Ask'));
+    await tester.pumpAndSettle();
+    expect(find.text('No fee for repaying a floating-rate loan early'), findsOneWidget);
+    expect(find.text('Open source'), findsWidgets);
+    await _tapText(tester, 'See all rules');
+    await tester.enterText(find.byType(TextField), 'cricket');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No rule in the app'), findsOneWidget);
+  });
+
+  testWidgets('a high payment can be hidden for good', (tester) async {
+    final store = await planStore();
+    await _open(tester, store);
+    expect(find.textContaining('8.0 times your usual Food payment'), findsOneWidget);
+    await tester.tap(find.byTooltip('Hide this'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unusually high payment'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, store);
+    expect(find.text('Unusually high payment'), findsNothing);
+  });
+
+  testWidgets('chip labels can be read when chosen and when not', (tester) async {
+    await _open(tester, await planStore());
+    Color colour(String label) =>
+        tester.renderObject<RenderParagraph>(find.text(label)).text.style!.color!;
+    expect(colour('Nov 2026').computeLuminance(), greaterThan(0.8)); // chosen, on green
+    expect(colour('Oct 2026').computeLuminance(), lessThan(0.1));
+    expect(colour('Top spending category').computeLuminance(), lessThan(0.1));
+  });
+
+  testWidgets('months can be shown together', (tester) async {
+    await _open(tester, await planStore());
+    expect(find.text('November net savings'), findsOneWidget);
+    await _tapText(tester, '2 months');
+    expect(find.text('Net savings, 2 months'), findsOneWidget);
+    expect(find.text('₹80,000.00'), findsOneWidget);
+    await _tapText(tester, 'Oct 2026');
+    expect(find.text('October net savings'), findsOneWidget);
   });
 
   test('payments get readable names', () {

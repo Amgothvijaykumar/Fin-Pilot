@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,9 +9,11 @@ import 'core/analytics.dart';
 import 'core/app_copies.dart';
 import 'core/categorizer.dart';
 import 'core/csv_statement_parser.dart';
+import 'core/spending_plan.dart';
 import 'core/transfers.dart';
 import 'core/txn.dart';
 import 'data/pdf_statement.dart';
+import 'data/phone_lock.dart';
 import 'data/transaction_store.dart';
 
 /// What one import did, for the result screen.
@@ -43,13 +46,20 @@ class BankData {
 
 /// Everything the screens show, and every change they can make.
 class AppState extends ChangeNotifier {
-  AppState(this.store, {this.pickFile = _pickFile});
+  AppState(this.store,
+      {this.pickFile = _pickFile,
+      this.askUnlock = askPhoneLock,
+      this.now = DateTime.now});
 
   final TransactionStore store;
 
   /// Replaced in tests. Android labels CSV files inconsistently, so any file can
   /// be picked; PDFs are recognised by their content.
   final Future<Uint8List?> Function() pickFile;
+
+  /// Replaced in tests.
+  final Future<UnlockResult> Function() askUnlock;
+  final DateTime Function() now;
 
   static Future<Uint8List?> _pickFile() async => (await openFile())?.readAsBytes();
 
@@ -60,6 +70,16 @@ class AppState extends ChangeNotifier {
   /// Whether the welcome screen has been completed.
   bool welcomed = false;
   ThemeMode themeMode = ThemeMode.system;
+
+  /// Whether the user turned the app lock on, and whether it is closed now.
+  bool lockOn = false;
+  bool locked = false;
+
+  /// How long the user can be away, such as to pick a file, before it locks.
+  static const lockAfter = Duration(seconds: 30);
+  bool _opened = false;
+  bool _asking = false;
+  DateTime? _leftAt;
 
   List<Txn> _all = [];
 
@@ -73,9 +93,18 @@ class AppState extends ChangeNotifier {
   String? month;
   String? bank;
 
+  /// Shows the latest three months together instead of [month].
+  bool threeMonths = false;
+  Set<String> _hiddenAlerts = {};
+
   Future<void> load() async {
     try {
       final settings = await store.settings();
+      _setLockOn(settings['lock'] == 'yes');
+      if (!_opened) {
+        _opened = true;
+        locked = lockOn;
+      }
       if (settings['rules'] != Categorizer.rulesVersion) {
         await _sortAgain(settings['name'] ?? '');
         await store.saveSetting('rules', Categorizer.rulesVersion);
@@ -86,6 +115,8 @@ class AppState extends ChangeNotifier {
       unusual = findUnusual(txns).map((t) => t.key).toSet();
       months = monthsOf(txns);
       if (!months.contains(month)) month = months.firstOrNull;
+      if (months.length < 2) threeMonths = false;
+      _hiddenAlerts = {...?settings['hidden_alerts']?.split('\n')};
       if (!txns.any((t) => t.bank == bank)) bank = null;
       name = settings['name'] ?? '';
       welcomed = settings['welcomed'] == 'yes';
@@ -120,12 +151,45 @@ class AppState extends ChangeNotifier {
   /// Payments for the chosen bank and month, newest first.
   List<Txn> get visible => [
         for (final t in txns)
-          if ((bank == null || t.bank == bank) && monthKey(t.date) == month) t,
+          if ((bank == null || t.bank == bank) && _shownMonths.contains(monthKey(t.date)))
+            t,
       ];
+
+  List<String> get _shownMonths =>
+      threeMonths ? months.take(3).toList() : [if (month != null) month!];
+
+  /// Income and spending for the chosen month and the two before it, oldest first.
+  Map<String, Summary> get trend {
+    final start = threeMonths ? 0 : months.indexOf(month ?? '');
+    final shown = months.skip(start < 0 ? 0 : start).take(3).toList().reversed;
+    final list = txns.where((t) => bank == null || t.bank == bank).toList();
+    return {for (final m in shown) m: summarise(list, month: m)};
+  }
+
+  /// The user's usual month, over all banks.
+  UsualMonth? get usual => usualMonth(txns);
+
+  /// The latest unusually high payment shown that the user has not hidden.
+  Txn? get alert => visible
+      .where((t) => unusual.contains(t.key) && !_hiddenAlerts.contains(t.key))
+      .firstOrNull;
+
+  Future<void> hideAlert(Txn txn) async {
+    final hidden = {..._hiddenAlerts, txn.key};
+    await store.saveSetting('hidden_alerts', hidden.join('\n'));
+    _hiddenAlerts = hidden;
+    notifyListeners();
+  }
 
   Summary get summary => summarise(visible);
 
+  void showThreeMonths() {
+    threeMonths = true;
+    notifyListeners();
+  }
+
   void showMonth(String value) {
+    threeMonths = false;
     month = value;
     notifyListeners();
   }
@@ -155,6 +219,54 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<UnlockResult> unlock() async {
+    if (_asking) return UnlockResult.cancelled;
+    _asking = true;
+    try {
+      final result = await askUnlock();
+      if (result == UnlockResult.unlocked) {
+        locked = false;
+        // The phone's PIN screen can count as leaving the app.
+        _leftAt = null;
+        notifyListeners();
+      }
+      return result;
+    } finally {
+      _asking = false;
+    }
+  }
+
+  /// Turns the app lock on or off, once the user has proved who they are.
+  Future<UnlockResult> setLock(bool on) async {
+    final result = await unlock();
+    if (result == UnlockResult.unlocked) {
+      await store.saveSetting('lock', on ? 'yes' : 'no');
+      _setLockOn(on);
+      notifyListeners();
+    }
+    return result;
+  }
+
+  void _setLockOn(bool on) {
+    // Not awaited: the screens must not wait for the phone here.
+    if (on != lockOn) unawaited(hideFromRecents(on));
+    lockOn = on;
+  }
+
+  void left() => _leftAt ??= now();
+
+  void returned() {
+    final leftAt = _leftAt;
+    _leftAt = null;
+    if (leftAt == null || !lockOn) return;
+    final away = now().difference(leftAt);
+    // Negative if the phone's clock was turned back.
+    if (away.isNegative || away >= lockAfter) {
+      locked = true;
+      notifyListeners();
+    }
+  }
+
   /// Reads and saves a statement. [askBank] is used only if the bank is not
   /// recognised, and [askPassword] only if the PDF is locked. Returns null if the
   /// user cancels either one. The password is never saved.
@@ -179,6 +291,7 @@ class AppState extends ChangeNotifier {
     };
     final added = await store.addAll([for (final t in read) t.withBank(from)]);
     await _sortAgain();
+    threeMonths = false;
     month = monthKey(_last(read));
     bank = null;
     await load();

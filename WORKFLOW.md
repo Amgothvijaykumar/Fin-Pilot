@@ -23,6 +23,39 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Dashboard design, explained plan and government rules (F10, F27, F28)
+**Why:** the user gave a design to follow, and asked for the reasons behind "how much can
+I spend" and for current government rules.
+**Changed:** green design with Dashboard, Advisor, Activity and Import; the profile opens
+from the top right. Dashboard has a three-month chart, a three-month view, questions and
+an alert for a high payment that can be hidden. Advisor replaces Plan. It shows a
+monthly limit for wants, what must not be spent, why, and how to get there. The balance is
+filled in from statements when it is clear. The app has 16 rules with their sources
+(`lib/core/gov_rules.dart`), found by a search on the phone (`rule_search.dart`). New
+icon. New package: `url_launcher`, from the Flutter team, to open a source in the browser.
+**Differs from the design:** rupees; Android's own fonts; "All sorted" replaces "Verified",
+because the app cannot verify a month; extra cards for transfers and likely food.
+**Fixed while checking:** chip labels were white on a light colour, and "MacBook Air" found
+the tax rule for air conditioners.
+**Checked:** 115 tests, and Dashboard, Advisor and Activity viewed with made-up data. 15
+rules were compared with official web pages or official search extracts; the UPI fee
+delay comes from a news report (ANI, 23 December 2026). Installed but not opened on a
+phone. Not tested yet: the new screens on a phone, and opening a source.
+**Commit:** branch `feat/app-lock`
+
+### 2026-12-25: App lock (F14)
+**Why:** anyone holding the unlocked phone could open FinPilot and see the payments.
+**Changed:** Profile has an "App lock" switch, off at first. When it is on, FinPilot asks
+for the phone's fingerprint, face or PIN when it opens and after 30 seconds away. The
+lock covers every screen and dialog and leaves them as they were. Android's list of
+recent apps no longer shows the contents; before Android 13 this also blocks
+screenshots. Turning the switch on or off needs the phone's lock too. Main files:
+`lib/data/phone_lock.dart`, `lib/ui/lock_page.dart`, `lib/app_state.dart` and
+`MainActivity.kt`. New package: `local_auth`, from the Flutter team.
+**Checked:** 97 tests, with a stand-in for the phone's prompt. The user confirmed that
+the lock works on a phone. Not tested yet: Android 12 or older.
+**Commit:** branch `feat/app-lock`
+
 ### 2026-12-25: Likely food and UPI ID rules (F26)
 **Why:** many small food payments were under "People" or "Uncategorised", because the
 bank shows only a UPI ID or the seller's own name.
