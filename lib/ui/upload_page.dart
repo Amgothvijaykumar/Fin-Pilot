@@ -170,6 +170,9 @@ class _UploadPageState extends State<UploadPage> {
       if (r.alreadySaved > 0)
         _Note(Icons.done_all, '${plural(r.alreadySaved, 'payment')} already saved',
             'These were not added again.'),
+      if (r.sorted > 0)
+        _Note(Icons.label_outline, '${plural(r.sorted, 'saved payment')} sorted',
+            'They now have a category.'),
       if (r.unread > 0)
         _Note(Icons.warning_amber, '${plural(r.unread, 'row')} could not be read',
             'Compare your totals with the statement.'),

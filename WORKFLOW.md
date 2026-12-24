@@ -23,6 +23,20 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Better categories (F26)
+**Why:** most payments were left "Uncategorised". Real statements showed missing local
+shop words, names cut short by the bank, no category for people, and slice atoms
+counted as spending.
+**Changed:** new rules in `lib/core/categorizer.dart`, with the words in
+`lib/core/category_words.dart`. New "People" category. slice atoms and payments to the
+user's own full name are self transfers. Saved payments are sorted again after an
+update, a name change or an import.
+**Fixed:** one category choice could apply to every unnamed slice bank transfer.
+**Checked:** 71 tests. Payments left to sort in real statements: PhonePe 180 to 24 of
+191, slice 92 to 20 of 118, Bank of Baroda 120 to 63 of 122. Names were read over, but
+not every category was confirmed by the user.
+**Commit:** branch `feat/better-categories`
+
 ### 2026-12-25: New design with a profile and guided upload (F25)
 **Why:** the app should be easy for a new user to understand.
 **Changed:** a welcome screen, a profile (name, saved statements, light or dark), an

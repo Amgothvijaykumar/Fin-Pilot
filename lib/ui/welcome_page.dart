@@ -76,7 +76,10 @@ class _WelcomePageState extends State<WelcomePage> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _start(),
             decoration: const InputDecoration(
-                labelText: 'What should we call you? (optional)', counterText: ''),
+                labelText: 'Your name (optional)',
+                helperText: 'Your full name helps spot transfers to yourself.',
+                helperMaxLines: 2,
+                counterText: ''),
           ),
           const SizedBox(height: 16),
           FilledButton(

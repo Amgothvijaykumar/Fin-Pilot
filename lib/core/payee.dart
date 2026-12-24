@@ -26,10 +26,18 @@ String payeeName(String description) {
   return '${text.split(RegExp('[/ -]')).first.toUpperCase()} payment';
 }
 
+/// Whether [payeeName] found only the kind of payment, such as 'UPI payment'.
+bool hasNoName(String name) =>
+    name.contains('XXXX') ||
+    RegExp(r'^(?:UPI|IMPS|NEFT|RTGS) payment$|^(?:Account|Fund) Transfer\b',
+            caseSensitive: false)
+        .hasMatch(name);
+
 const _codes = {
   // Payment words, some of them cut short by the bank.
   'UPI', 'IMPS', 'NEFT', 'RTGS', 'P2A', 'P2M', 'DEBIT', 'CREDIT', 'PAY', 'PAYM',
   'PAYME', 'PAYMEN', 'PAYMENT', 'PAYMENT FROM PH', 'PAYMENT FROM PHONE', 'COLLECT',
+  'GPAY', 'PAYTM', 'BHARATPE', 'PHONEPE',
   // Bank codes.
   'SBIN', 'HDFC', 'ICIC', 'YESB', 'UTIB', 'BARB', 'KKBK', 'PUNB', 'CNRB', 'UBIN',
   'JIOP', 'AIRP', 'IDIB', 'IOBA', 'INDB', 'IDFB', 'FDRL', 'BKID', 'CBIN', 'UCBA',

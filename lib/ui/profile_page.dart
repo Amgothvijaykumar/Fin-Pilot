@@ -179,7 +179,11 @@ class _NameDialogState extends State<_NameDialog> {
           maxLength: 40,
           textCapitalization: TextCapitalization.words,
           onSubmitted: (value) => Navigator.pop(context, value),
-          decoration: const InputDecoration(labelText: 'Name', counterText: ''),
+          decoration: const InputDecoration(
+              labelText: 'Name',
+              helperText: 'Your full name helps spot transfers to yourself.',
+              helperMaxLines: 2,
+              counterText: ''),
         ),
         actions: [
           TextButton(

@@ -36,6 +36,7 @@ IconData categoryIcon(String category) => switch (category) {
       'Education' => Icons.school_outlined,
       'Entertainment' => Icons.movie_outlined,
       'Loans & EMI' => Icons.account_balance_outlined,
+      people => Icons.people_outline,
       'Cash' => Icons.payments_outlined,
       'Salary' => Icons.work_outline,
       'Interest' => Icons.savings_outlined,

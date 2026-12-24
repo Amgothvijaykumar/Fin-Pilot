@@ -19,6 +19,7 @@ class ImportReport {
     required this.bank,
     required this.added,
     required this.alreadySaved,
+    required this.sorted,
     required this.unread,
     required this.balanceMismatches,
     required this.from,
@@ -26,6 +27,9 @@ class ImportReport {
   });
   final String bank;
   final int added, alreadySaved, unread, balanceMismatches;
+
+  /// Payments saved earlier that now have a category.
+  final int sorted;
   final DateTime from, to;
 }
 
@@ -72,6 +76,10 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     try {
       final settings = await store.settings();
+      if (settings['rules'] != Categorizer.rulesVersion) {
+        await _sortAgain(settings['name'] ?? '');
+        await store.saveSetting('rules', Categorizer.rulesVersion);
+      }
       _all = await store.all();
       txns = withoutAppCopies(_all);
       transfers = findTransfers(txns, rejected: await store.rejectedTransfers());
@@ -88,6 +96,12 @@ class AppState extends ChangeNotifier {
     }
     loading = false;
     notifyListeners();
+  }
+
+  /// Applies what is known now to payments that still need a category.
+  Future<void> _sortAgain([String? ownName]) async {
+    final sorter = Categorizer(await store.corrections(), ownName ?? name);
+    await store.update(sorter.sortAgain(await store.all()));
   }
 
   List<String> get bankNames => {for (final t in txns) t.bank}.toList()..sort();
@@ -124,7 +138,9 @@ class AppState extends ChangeNotifier {
   Future<void> saveName(String value) async {
     await store.saveSetting('name', value.trim());
     name = value.trim();
-    notifyListeners();
+    // Payments to the user's own name can now be recognised.
+    await _sortAgain();
+    await load();
   }
 
   Future<void> finishWelcome(String value) async {
@@ -144,14 +160,20 @@ class AppState extends ChangeNotifier {
   Future<ImportReport?> importStatement(
       Uint8List bytes, Future<String?> Function() askBank) async {
     final pdf = isPdf(bytes);
-    final parser = CsvStatementParser(Categorizer(await store.corrections()));
+    final parser =
+        CsvStatementParser(Categorizer(await store.corrections(), name));
     final result = pdf
         ? parser.parsePdf(await readPdfWords(bytes))
         : parser.parse(_decode(bytes));
     final from = result.bank ?? await askBank();
     if (from == null) return null;
     final read = result.transactions;
+    final unsorted = {
+      for (final t in _all)
+        if (t.needsReview) t.key,
+    };
     final added = await store.addAll([for (final t in read) t.withBank(from)]);
+    await _sortAgain();
     month = monthKey(_last(read));
     bank = null;
     await load();
@@ -159,6 +181,7 @@ class AppState extends ChangeNotifier {
         bank: from,
         added: added,
         alreadySaved: read.length - added,
+        sorted: _all.where((t) => !t.needsReview && unsorted.contains(t.key)).length,
         unread: result.skippedRows.length,
         balanceMismatches: result.balanceMismatches,
         from: _first(read),

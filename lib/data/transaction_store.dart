@@ -138,6 +138,11 @@ class SqliteStore implements TransactionStore {
           batch.update('transactions', {'bank': t.bank},
               where: "txn_key = ? AND bank = ''", whereArgs: [t.key]);
         }
+        // Better rules may know the category now. Choices already made stay.
+        if (!t.needsReview) {
+          batch.update('transactions', {'category': t.category, 'needs_review': 0},
+              where: 'txn_key = ? AND needs_review = 1', whereArgs: [t.key]);
+        }
       }
       await batch.commit(noResult: true);
       return await count() - before;
@@ -233,6 +238,9 @@ class MemoryStore implements TransactionStore {
     for (final t in txns) {
       final saved = _txns.putIfAbsent(t.key, () => t);
       if (saved.bank.isEmpty) _txns[t.key] = saved.withBank(t.bank);
+      if (saved.needsReview && !t.needsReview) {
+        _txns[t.key] = _txns[t.key]!.withCategory(t.category);
+      }
     }
     return _txns.length - before;
   }

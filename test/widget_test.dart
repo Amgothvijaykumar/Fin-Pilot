@@ -163,7 +163,8 @@ void main() {
     await _tapText(tester, 'Delete everything');
     await _tapText(tester, 'Delete everything');
     expect(await store.all(), isEmpty);
-    expect(await store.settings(), isEmpty);
+    expect((await store.settings()).keys, isNot(contains('name')));
+    expect((await store.settings()).keys, isNot(contains('welcomed')));
     expect(find.text('Get started'), findsOneWidget);
   });
 

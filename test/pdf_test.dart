@@ -47,7 +47,7 @@ void main() {
       expect(result.skippedRows, isEmpty);
       expect(result.balanceMismatches, 0);
       expect([for (final x in t) x.category],
-          [uncategorised, 'Food', 'Salary', uncategorised, 'Cash', 'Transport']);
+          [people, 'Food', 'Salary', 'Groceries', 'Cash', 'Transport']);
       expect(t.first.description, 'UPI/XXXX3333/09:00:00/UPI/[ID]/Paym');
       expect(t[3].description,
           'UPI/XXXX5555/11:00:00/UPI/[ID]/groceries for the whole month/Paym');

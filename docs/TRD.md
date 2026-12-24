@@ -31,6 +31,7 @@ lib/
     banks.dart                   Bank names, recognised by table headings
     transfers.dart               Finds possible own transfers
     app_copies.dart              Hides PhonePe copies of bank payments
+    category_words.dart          Brands, shop words and names used for sorting
     payee.dart                   Readable payment names, for display only
   data/
     pdf_statement.dart           Opens a PDF and gets its words
@@ -98,6 +99,27 @@ one of these rules, or to be named without asking the user.
 - Nothing changes until the user confirms. Confirming sets both payments to
   "Self transfer", but does not teach the app that payee.
 
+### Choosing a category
+
+`Categorizer` uses the first of these that fits. The words are in
+`lib/core/category_words.dart`, so a new shop needs one word there and no other code.
+
+1. The category the user chose for this payee
+2. The user's own money: slice atoms, or a payee equal to the user's full name
+3. A known brand, including its legal name (a credit from a brand is a refund)
+4. A word that describes the shop, such as "tiffin" or "kiranam"
+5. The last word of a name the bank cut short, if it fits only one category
+6. A person: a common name or family word, someone who has paid the user, or a UPI ID
+   made from a phone number or a name
+
+Anything else stays "Uncategorised"; the app does not guess. UPI IDs are hidden before
+saving, so step 6 can use them only while a statement is being read. Adding a statement
+again fills in missing categories.
+
+Raise `Categorizer.rulesVersion` when the rules change: saved payments that still need
+a category are then sorted again. Categories already set are kept, except that own money
+(step 2) is corrected.
+
 ### Payment apps
 
 PhonePe lists payments made from a bank account, so the bank lists them too.
@@ -153,7 +175,7 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 60 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 71 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports

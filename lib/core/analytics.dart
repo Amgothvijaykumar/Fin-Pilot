@@ -43,7 +43,9 @@ List<String> monthsOf(Iterable<Txn> txns) =>
 List<Txn> findUnusual(Iterable<Txn> txns) {
   final groups = <String, List<Txn>>{};
   for (final t in txns) {
-    if (t.isCredit || t.category == selfTransfer || t.category == uncategorised) {
+    // Payments to people vary too much to call one unusual.
+    if (t.isCredit ||
+        const {selfTransfer, uncategorised, people}.contains(t.category)) {
       continue;
     }
     groups.putIfAbsent(t.category, () => []).add(t);
