@@ -14,6 +14,9 @@ abstract class TransactionStore {
   Future<Map<String, String>> corrections();
   Future<void> saveCorrection(String merchantKey, String category);
 
+  /// Makes the codes for repeat payees. Always the same on one phone.
+  Future<List<int>> payeeSecret();
+
   /// Pairs the user said are not transfers between their own accounts.
   Future<Set<String>> rejectedTransfers();
   Future<void> rejectTransfer(String pairKey);
@@ -85,7 +88,7 @@ class SqliteStore implements TransactionStore {
   static Future<Database> _openEncrypted(String path, String key) => openDatabase(
         path,
         password: key,
-        version: 3,
+        version: 4,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -93,6 +96,10 @@ class SqliteStore implements TransactionStore {
             await db.execute(_rejectedTable);
           }
           if (from < 3) await db.execute(_settingsTable);
+          if (from < 4) {
+            await db.execute('ALTER TABLE transactions '
+                "ADD COLUMN payee_code TEXT NOT NULL DEFAULT ''");
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -101,7 +108,8 @@ class SqliteStore implements TransactionStore {
               description TEXT NOT NULL, amount_paise INTEGER NOT NULL,
               is_credit INTEGER NOT NULL, balance_paise INTEGER,
               category TEXT NOT NULL, needs_review INTEGER NOT NULL,
-              bank TEXT NOT NULL DEFAULT '')''');
+              bank TEXT NOT NULL DEFAULT '',
+              payee_code TEXT NOT NULL DEFAULT '')''');
           await db.execute('''
             CREATE TABLE corrections(
               merchant TEXT PRIMARY KEY, category TEXT NOT NULL)''');
@@ -137,6 +145,10 @@ class SqliteStore implements TransactionStore {
         if (t.bank.isNotEmpty) {
           batch.update('transactions', {'bank': t.bank},
               where: "txn_key = ? AND bank = ''", whereArgs: [t.key]);
+        }
+        if (t.payeeCode.isNotEmpty) {
+          batch.update('transactions', {'payee_code': t.payeeCode},
+              where: "txn_key = ? AND payee_code = ''", whereArgs: [t.key]);
         }
         // Better rules may know the category now. Choices already made stay.
         if (!t.needsReview) {
@@ -177,6 +189,10 @@ class SqliteStore implements TransactionStore {
         'corrections', {'merchant': merchantKey, 'category': category},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
+
+  @override
+  Future<List<int>> payeeSecret() async =>
+      payeeSecretFrom(await databaseKey(mayCreate: false));
 
   @override
   Future<Set<String>> rejectedTransfers() async => {
@@ -238,6 +254,9 @@ class MemoryStore implements TransactionStore {
     for (final t in txns) {
       final saved = _txns.putIfAbsent(t.key, () => t);
       if (saved.bank.isEmpty) _txns[t.key] = saved.withBank(t.bank);
+      if (saved.payeeCode.isEmpty) {
+        _txns[t.key] = _txns[t.key]!.withPayeeCode(t.payeeCode);
+      }
       if (saved.needsReview && !t.needsReview) {
         _txns[t.key] = _txns[t.key]!.withCategory(t.category);
       }
@@ -259,6 +278,9 @@ class MemoryStore implements TransactionStore {
   Future<void> saveCorrection(String merchantKey, String category) async {
     _corrections[merchantKey] = category;
   }
+
+  @override
+  Future<List<int>> payeeSecret() async => const [1, 2, 3];
 
   @override
   Future<Set<String>> rejectedTransfers() async => {..._rejected};

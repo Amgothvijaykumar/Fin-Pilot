@@ -11,6 +11,7 @@ Last updated: 2026-12-25 · What the product should do is in [PRD.md](PRD.md).
 | PDF text | `pdfrx` (PDFium) | Runs on the phone, gives the position of each letter, MIT licence |
 | Database | `sqflite_sqlcipher` | SQLite with AES-256 encryption |
 | Key storage | `flutter_secure_storage` | Protects the key with the Android Keystore |
+| Payee codes | `crypto` | HMAC-SHA256, from the Dart team |
 | File picker | `file_selector` | Uses Android's own picker; needs no storage permission |
 
 ## 2. Structure
@@ -31,6 +32,7 @@ lib/
     banks.dart                   Bank names, recognised by table headings
     transfers.dart               Finds possible own transfers
     app_copies.dart              Hides PhonePe copies of bank payments
+    payee_code.dart              Private codes that link payments to one UPI ID
     category_words.dart          Brands, shop words and names used for sorting
     payee.dart                   Readable payment names, for display only
   data/
@@ -104,13 +106,15 @@ one of these rules, or to be named without asking the user.
 `Categorizer` uses the first of these that fits. The words are in
 `lib/core/category_words.dart`, so a new shop needs one word there and no other code.
 
-1. The category the user chose for this payee
+1. The category the user chose for this payee, found by its payee code, then its name
 2. The user's own money: slice atoms, or a payee equal to the user's full name
 3. A known brand, including its legal name (a credit from a brand is a refund)
 4. A word that describes the shop, such as "tiffin" or "kiranam"
 5. The last word of a name the bank cut short, if it fits only one category
 6. A person: a common name or family word, someone who has paid the user, or a UPI ID
    made from a phone number or a name
+
+Payments with one payee code share a category if the sorted ones all agree.
 
 Anything else stays "Uncategorised"; the app does not guess. UPI IDs are hidden before
 saving, so step 6 can use them only while a statement is being read. Adding a statement
@@ -129,7 +133,7 @@ when data is loaded, so import order does not matter and nothing is deleted.
 
 ## 4. Data
 
-Database version: 2
+Database version: 4
 
 **transactions**
 
@@ -144,6 +148,7 @@ Database version: 2
 | `category` | TEXT | |
 | `needs_review` | INTEGER | 1 = no category found |
 | `bank` | TEXT | Added in version 2; empty for older payments until imported again |
+| `payee_code` | TEXT | Added in version 4; the same for every payment to one UPI ID. Empty if there is no ID, or until imported again |
 
 **corrections:** `merchant` (TEXT, primary key), `category` (TEXT)
 
@@ -162,6 +167,7 @@ Any change to these tables must raise the database `version` and add an
 |---|---|---|
 | Database file is copied | SQLCipher with a random 256-bit key | Done |
 | Key is stolen from storage | Protected by the Android Keystore | Done |
+| A hidden UPI ID is worked out from its payee code | HMAC-SHA256 with a secret made from the database key, which is not in the database. A plain hash would let phone numbers be guessed | Done |
 | Key is lost by accident | Automatic erase is turned off; an existing database never gets a new key | Done |
 | Cloud backup copies the data | `allowBackup="false"` | Done |
 | Someone uses the unlocked phone | App lock | F14 |
@@ -175,7 +181,7 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 71 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 78 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports

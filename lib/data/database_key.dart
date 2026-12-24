@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const _name = 'finpilot_database_key';
@@ -35,3 +37,7 @@ String newDatabaseKey() {
   ].join();
   return "x'$hex'";
 }
+
+/// A separate secret for payee codes, so the database key is not used for two jobs.
+List<int> payeeSecretFrom(String databaseKey) =>
+    Hmac(sha256, utf8.encode(databaseKey)).convert(utf8.encode('payee codes')).bytes;

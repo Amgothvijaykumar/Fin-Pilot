@@ -9,6 +9,7 @@ class Txn {
     this.balancePaise,
     this.needsReview = false,
     this.bank = '',
+    this.payeeCode = '',
   });
 
   /// Stable identity, so importing the same statement twice adds nothing.
@@ -28,11 +29,19 @@ class Txn {
   /// Empty for payments imported before banks were recorded.
   final String bank;
 
+  /// The same for every payment to one UPI ID, which itself is never stored.
+  /// Empty if the statement shows no ID.
+  final String payeeCode;
+
   Txn withCategory(String value) => _copy(category: value, needsReview: false);
 
   Txn withBank(String value) => _copy(bank: value);
 
-  Txn _copy({String? category, bool? needsReview, String? bank}) => Txn(
+  Txn withPayeeCode(String value) => _copy(payeeCode: value);
+
+  Txn _copy(
+          {String? category, bool? needsReview, String? bank, String? payeeCode}) =>
+      Txn(
         key: key,
         date: date,
         description: description,
@@ -42,6 +51,7 @@ class Txn {
         category: category ?? this.category,
         needsReview: needsReview ?? this.needsReview,
         bank: bank ?? this.bank,
+        payeeCode: payeeCode ?? this.payeeCode,
       );
 
   Map<String, Object?> toRow() => {
@@ -54,6 +64,7 @@ class Txn {
         'category': category,
         'needs_review': needsReview ? 1 : 0,
         'bank': bank,
+        'payee_code': payeeCode,
       };
 
   factory Txn.fromRow(Map<String, Object?> row) => Txn(
@@ -66,6 +77,7 @@ class Txn {
         category: row['category']! as String,
         needsReview: row['needs_review'] == 1,
         bank: row['bank']! as String,
+        payeeCode: row['payee_code']! as String,
       );
 }
 

@@ -15,7 +15,7 @@ Future<void> showPayment(BuildContext context, AppState app, Txn txn) async {
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => _PaymentSheet(txn),
+    builder: (context) => _PaymentSheet(txn, app.samePayee(txn).length),
   );
   if (chosen == null || chosen == txn.category) return;
   String message;
@@ -31,8 +31,11 @@ Future<void> showPayment(BuildContext context, AppState app, Txn txn) async {
 }
 
 class _PaymentSheet extends StatelessWidget {
-  const _PaymentSheet(this.txn);
+  const _PaymentSheet(this.txn, this.others);
   final Txn txn;
+
+  /// How many other payments have the same payee.
+  final int others;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +61,9 @@ class _PaymentSheet extends StatelessWidget {
         row('Bank text', txn.description),
         const SizedBox(height: 24),
         Text('Category', style: text.titleMedium),
-        const Text('Also used for other payments to the same payee.'),
+        Text(others == 0
+            ? 'Used for later payments to the same payee too, if the bank shows one.'
+            : 'Also applies to ${plural(others, 'other payment')} with the same payee.'),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 4, children: [
           for (final c in categories.where((c) => c != uncategorised))

@@ -59,8 +59,8 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F23 | Import other banks' PDFs by their structure | ✅ | PhonePe, slice and most text PDFs with a headed table import (real PhonePe and slice totals match) |
 | F24 | Count a payment once when PhonePe and the bank both list it | 🟡 | Importing both does not change the totals (so far: automated tests only) |
 | F25 | Welcome, profile and guided upload, with Home, Payments, Plan and Profile tabs | 🟡 | A new user can add a statement without help (so far: automated tests only) |
-| F26 | Sort payments by brand, shop words, people and own money | ✅ | Real statements: 107 of 431 payments left to sort, down from 392 |
-| F22 | Recognise repeat payees | ⬜ | One correction applies to a payee whose UPI ID is hidden |
+| F26 | Sort payments by brand, shop words, people and own money | ✅ | Real statements: 98 of 431 payments left to sort, down from 392 |
+| F22 | Recognise repeat payees | 🟡 | One correction applies to a payee whose UPI ID is hidden (works on a real statement in tests; not yet tried in the app) |
 
 ## 5. Order of work
 
@@ -86,7 +86,7 @@ imported, and every later feature relies on those totals.
 |---|---|
 | Statement totals match the bank's own | 100% |
 | Rows missed without a warning | 0 |
-| Payments categorised automatically | 75% of payments in three real statements (was 9%). Target still to be decided |
+| Payments categorised automatically | 77% of payments in three real statements (was 9%). Target still to be decided |
 | Time to import a one-year statement on the phone | Under 5 seconds (not measured yet) |
 
 ## 8. Known limits

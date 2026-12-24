@@ -1,6 +1,7 @@
 import 'banks.dart';
 import 'categorizer.dart';
 import 'money.dart';
+import 'payee_code.dart';
 import 'pdf_table.dart';
 import 'pii_masker.dart';
 import 'txn.dart';
@@ -37,8 +38,11 @@ class StatementColumns {
 }
 
 class CsvStatementParser {
-  const CsvStatementParser(this.categorizer);
+  const CsvStatementParser(this.categorizer, {this.payeeSecret});
   final Categorizer categorizer;
+
+  /// Used to recognise repeat payees. Without it they are not marked.
+  final List<int>? payeeSecret;
 
   ParseResult parse(String input) {
     final text = input.startsWith('\uFEFF') ? input.substring(1) : input;
@@ -156,7 +160,10 @@ class CsvStatementParser {
       final masked = maskPii(removeStatementNoise(d.text));
       final isCredit = signed > 0;
       balances.add((signed, d.balance));
-      final category = categorizer.categorise(d.text, masked, isCredit: isCredit);
+      final secret = payeeSecret;
+      final code = secret == null ? '' : payeeCode(d.text, secret);
+      final category = categorizer.categorise(d.text, masked,
+          isCredit: isCredit, payeeCode: code);
       final base = '${isoDate(d.date)}|$signed|${d.balance ?? ''}|$masked';
       final occurrence = seen.update(base, (n) => n + 1, ifAbsent: () => 0);
       result.add(Txn(
@@ -168,6 +175,7 @@ class CsvStatementParser {
         balancePaise: d.balance,
         category: category.category,
         needsReview: category.needsReview,
+        payeeCode: code,
       ));
     }
     skipped.sort();

@@ -73,8 +73,8 @@ class Categorizer {
     const noise = {
       'UPI', 'POS', 'DEBIT', 'CREDIT', 'NEFT', 'IMPS', 'RTGS', 'ACH', 'DR', 'CR', 'REF', 'NO',
       'TO', 'BY', 'FROM', 'TRANSFER', 'ID', 'XXXX',
-      // Banks cut "Payment from ..." short; it does not name a payee.
-      'PAID', 'RECEIVED', 'UTR', 'PAY', 'PAYM', 'PAYME', 'PAYMEN', 'PAYMENT',
+      // Payment apps, and "Payment from ..." cut short, do not name a payee.
+      'GPAY', 'PAYTM', 'BHARATPE', 'PHONEPE', 'PAID', 'RECEIVED', 'UTR', 'PAY', 'PAYM', 'PAYME', 'PAYMEN', 'PAYMENT',
     };
     final words = _normalise(description)
         .split(' ')
@@ -83,6 +83,16 @@ class Categorizer {
         .join(' ');
     return words.isEmpty ? '' : '${isCredit ? 'C' : 'D'}:$words';
   }
+
+  /// Keys that link this payment to others with the same payee: its hidden UPI
+  /// ID first, as names can be shared, then its name.
+  static List<String> payeeKeys(Txn t) =>
+      _keys(t.description, t.isCredit, t.payeeCode);
+
+  static List<String> _keys(String masked, bool isCredit, String code) => [
+        if (code.isNotEmpty) '${isCredit ? 'C' : 'D'}#$code',
+        if (merchantKey(masked, isCredit) case final key when key.isNotEmpty) key,
+      ];
 
   /// Remembers a correction. Returns the key, or '' if there is no usable name.
   String learn(String maskedDescription, bool isCredit, String category) {
@@ -93,9 +103,13 @@ class Categorizer {
 
   /// [paidMe] holds names, from [payee], that have sent the user money.
   CategoryResult categorise(String raw, String masked,
-      {required bool isCredit, Set<String> paidMe = const {}}) {
-    final learned = _learned[merchantKey(masked, isCredit)];
-    if (learned != null) return CategoryResult(learned);
+      {required bool isCredit,
+      String payeeCode = '',
+      Set<String> paidMe = const {}}) {
+    for (final key in _keys(masked, isCredit, payeeCode)) {
+      final learned = _learned[key];
+      if (learned != null) return CategoryResult(learned);
+    }
 
     final text = _normalise(raw);
     final name = payee(masked);
@@ -132,6 +146,7 @@ class Categorizer {
       for (final t in txns)
         if (t.isCredit && _isPerson(payee(t.description), true)) payee(t.description),
     };
+    final sameId = _agreed(txns);
     final changed = <Txn>[];
     for (final t in txns) {
       if (!t.needsReview &&
@@ -139,14 +154,30 @@ class Categorizer {
           !_atom.hasMatch(_normalise(t.description))) {
         continue;
       }
-      final r = categorise(t.description, t.description,
-          isCredit: t.isCredit, paidMe: paidMe);
+      var r = categorise(t.description, t.description,
+          isCredit: t.isCredit, payeeCode: t.payeeCode, paidMe: paidMe);
+      final known = sameId[(t.payeeCode, t.isCredit)];
+      if (r.needsReview && known != null) r = CategoryResult(known);
       if (r.needsReview || r.category == t.category) continue;
       if (t.needsReview || r.category == selfTransfer) {
         changed.add(t.withCategory(r.category));
       }
     }
     return changed;
+  }
+
+  /// The category of each hidden UPI ID whose sorted payments all agree. A note
+  /// such as "Curd" on one payment then helps with the others to that shop.
+  static Map<(String, bool), String> _agreed(Iterable<Txn> txns) {
+    final found = <(String, bool), Set<String>>{};
+    for (final t in txns) {
+      if (t.payeeCode.isEmpty || t.needsReview || t.category == selfTransfer) continue;
+      found.putIfAbsent((t.payeeCode, t.isCredit), () => {}).add(t.category);
+    }
+    return {
+      for (final MapEntry(:key, :value) in found.entries)
+        if (value.length == 1) key: value.first,
+    };
   }
 
   /// The payee as plain capital words, or '' if the bank hides it.

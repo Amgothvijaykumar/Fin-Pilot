@@ -160,8 +160,8 @@ class AppState extends ChangeNotifier {
   Future<ImportReport?> importStatement(
       Uint8List bytes, Future<String?> Function() askBank) async {
     final pdf = isPdf(bytes);
-    final parser =
-        CsvStatementParser(Categorizer(await store.corrections(), name));
+    final parser = CsvStatementParser(Categorizer(await store.corrections(), name),
+        payeeSecret: await store.payeeSecret());
     final result = pdf
         ? parser.parsePdf(await readPdfWords(bytes))
         : parser.parse(_decode(bytes));
@@ -188,17 +188,23 @@ class AppState extends ChangeNotifier {
         to: _last(read));
   }
 
+  /// Other saved payments in the same direction with the same UPI ID or name.
+  List<Txn> samePayee(Txn txn) {
+    final keys = Categorizer.payeeKeys(txn).toSet();
+    return [
+      for (final t in _all)
+        if (t.key != txn.key && Categorizer.payeeKeys(t).any(keys.contains)) t,
+    ];
+  }
+
   /// Sets the category of this payment and every other one to the same payee.
   /// Returns how many payments changed.
   Future<int> changeCategory(Txn txn, String category) async {
-    final key = Categorizer.merchantKey(txn.description, txn.isCredit);
-    if (key.isNotEmpty) await store.saveCorrection(key, category);
+    for (final key in Categorizer.payeeKeys(txn)) {
+      await store.saveCorrection(key, category);
+    }
     final changed = [
-      for (final t in _all)
-        if (t.key == txn.key ||
-            (key.isNotEmpty &&
-                Categorizer.merchantKey(t.description, t.isCredit) == key))
-          t.withCategory(category),
+      for (final t in [txn, ...samePayee(txn)]) t.withCategory(category),
     ];
     await store.update(changed);
     await load();

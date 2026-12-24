@@ -23,6 +23,19 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Recognise repeat payees (F22)
+**Why:** Bank of Baroda shows UPI IDs instead of names, so each payment to the same
+shop had to be sorted separately.
+**Changed:** each UPI ID becomes a private code (`lib/core/payee_code.dart`), and the ID
+is still never saved. One choice applies to every payment with that code, including in
+later statements. A payment's details show how many others will change. The database is
+now version 4, with a `payee_code` column. New direct package: `crypto`.
+**Fixed:** payments marked only "gpay" were treated as one payee.
+**Checked:** 78 tests. A real Bank of Baroda statement: 54 of 122 payments left to sort
+(was 63), needing 42 choices. The upgrade was opened on a phone. Not tested yet: a
+second month of the same bank.
+**Commit:** branch `feat/repeat-payees`
+
 ### 2026-12-25: Better categories (F26)
 **Why:** most payments were left "Uncategorised". Real statements showed missing local
 shop words, names cut short by the bank, no category for people, and slice atoms
