@@ -58,6 +58,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F21 | Import State Bank of India PDF | 🟡 | Totals match a real statement (so far: fake statements only) |
 | F23 | Import other banks' PDFs by their structure | ✅ | PhonePe, slice and most text PDFs with a headed table import (real PhonePe and slice totals match) |
 | F24 | Count a payment once when PhonePe and the bank both list it | 🟡 | Importing both does not change the totals (so far: automated tests only) |
+| F25 | Welcome, profile and guided upload, with Home, Payments, Plan and Profile tabs | 🟡 | A new user can add a statement without help (so far: automated tests only) |
 | F22 | Recognise repeat payees | ⬜ | One correction applies to a payee whose UPI ID is hidden |
 
 ## 5. Order of work

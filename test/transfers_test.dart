@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:finpilot_ai/core/analytics.dart';
 import 'package:finpilot_ai/core/banks.dart';
 import 'package:finpilot_ai/core/categorizer.dart';
@@ -83,8 +84,15 @@ void main() {
     expect(bankFromHeadings(['DATE', 'NARRATION', 'DEBIT', 'CREDIT', 'BALANCE']), isNull);
   });
 
+  /// The month's (money in, money out) as shown on Home.
+  (String?, String?) totals(WidgetTester tester) => (
+        tester.widget<Text>(find.byKey(const ValueKey('Money in'))).data,
+        tester.widget<Text>(find.byKey(const ValueKey('Money out'))).data,
+      );
+
   Future<MemoryStore> openApp(WidgetTester tester) async {
     final store = MemoryStore();
+    await store.saveSetting('welcomed', 'yes');
     await store.addAll([
       txn('salary', 1, 1000, bankOfBaroda, credit: true),
       txn('out', 5, 500, bankOfBaroda),
@@ -98,16 +106,14 @@ void main() {
 
   testWidgets('confirming a transfer corrects income and spending', (tester) async {
     final store = await openApp(tester);
-    expect(find.text('Income ₹1,500.00'), findsOneWidget);
-    expect(find.text('Spending ₹700.00'), findsOneWidget);
+    expect(totals(tester), ('₹1,500.00', '₹700.00'));
 
-    await tester.tap(find.text('1 possible transfer between your accounts'));
+    await tester.tap(find.text('Check 1 possible transfer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('My transfer'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Income ₹1,000.00'), findsOneWidget);
-    expect(find.text('Spending ₹200.00'), findsOneWidget);
+    expect(totals(tester), ('₹1,000.00', '₹200.00'));
     expect(find.textContaining('possible transfer'), findsNothing);
     expect(summarise(await store.all()).savingsPaise, 80000);
     // One transfer must not turn every later payment to that name into one.
@@ -116,22 +122,25 @@ void main() {
 
   testWidgets('rejecting a transfer changes no totals', (tester) async {
     await openApp(tester);
-    await tester.tap(find.text('1 possible transfer between your accounts'));
+    await tester.tap(find.text('Check 1 possible transfer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Not a transfer'));
     await tester.pumpAndSettle();
-    expect(find.text('Income ₹1,500.00'), findsOneWidget);
+    expect(totals(tester), ('₹1,500.00', '₹700.00'));
     expect(find.textContaining('possible transfer'), findsNothing);
   });
 
   testWidgets('totals can be shown for one bank', (tester) async {
     await openApp(tester);
-    await tester.tap(find.text(jioPaymentsBank));
+    await tester.tap(find.byTooltip('Choose a bank').first);
     await tester.pumpAndSettle();
-    expect(find.text('Income ₹500.00'), findsOneWidget);
-    expect(find.text('Spending ₹200.00'), findsOneWidget);
-    await tester.tap(find.text('All banks'));
+    await tester.tap(find.text(jioPaymentsBank).last);
     await tester.pumpAndSettle();
-    expect(find.text('Income ₹1,500.00'), findsOneWidget);
+    expect(totals(tester), ('₹500.00', '₹200.00'));
+    await tester.tap(find.byTooltip('Choose a bank').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All banks').last);
+    await tester.pumpAndSettle();
+    expect(totals(tester), ('₹1,500.00', '₹700.00'));
   });
 }

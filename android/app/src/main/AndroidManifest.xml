@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
-        android:label="finpilot_ai"
+        android:label="FinPilot AI"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

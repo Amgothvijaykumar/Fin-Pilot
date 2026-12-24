@@ -23,6 +23,17 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: New design with a profile and guided upload (F25)
+**Why:** the app should be easy for a new user to understand.
+**Changed:** a welcome screen, a profile (name, saved statements, light or dark), an
+upload page that shows the result, and Home, Payments, Plan and Profile tabs. Payments
+have readable names, search and filters. One bank's payments can be removed. New app
+name, icon and launch screen. Screens are in `lib/ui/`, and their data in
+`lib/app_state.dart`. The database is now version 3, with a `settings` table.
+**Checked:** 60 tests, and each main screen viewed with made-up data. The upgrade was
+opened on a phone. Not tested yet: a real import through the new upload page.
+**Commit:** branch `feat/new-design`
+
 ### 2026-12-25: Invented values in tests
 **Why:** some amounts, balances and a reference number in the tests had been copied
 from screenshots of real statements.

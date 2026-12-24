@@ -17,6 +17,14 @@ abstract class TransactionStore {
   /// Pairs the user said are not transfers between their own accounts.
   Future<Set<String>> rejectedTransfers();
   Future<void> rejectTransfer(String pairKey);
+
+  /// The user's name and choices.
+  Future<Map<String, String>> settings();
+  Future<void> saveSetting(String name, String value);
+
+  Future<void> deleteBank(String bank);
+
+  /// Removes everything, including the user's name.
   Future<void> clear();
 }
 
@@ -77,13 +85,14 @@ class SqliteStore implements TransactionStore {
   static Future<Database> _openEncrypted(String path, String key) => openDatabase(
         path,
         password: key,
-        version: 2,
+        version: 3,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
                 "ALTER TABLE transactions ADD COLUMN bank TEXT NOT NULL DEFAULT ''");
             await db.execute(_rejectedTable);
           }
+          if (from < 3) await db.execute(_settingsTable);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -97,11 +106,14 @@ class SqliteStore implements TransactionStore {
             CREATE TABLE corrections(
               merchant TEXT PRIMARY KEY, category TEXT NOT NULL)''');
           await db.execute(_rejectedTable);
+          await db.execute(_settingsTable);
         },
       );
 
   static const _rejectedTable =
       'CREATE TABLE rejected_transfers(pair TEXT PRIMARY KEY)';
+  static const _settingsTable =
+      'CREATE TABLE settings(name TEXT PRIMARY KEY, value TEXT NOT NULL)';
 
   @override
   Future<List<Txn>> all() async {
@@ -174,11 +186,33 @@ class SqliteStore implements TransactionStore {
   }
 
   @override
+  Future<Map<String, String>> settings() async => {
+        for (final r in await (await _db).query('settings'))
+          r['name']! as String: r['value']! as String,
+      };
+
+  @override
+  Future<void> saveSetting(String name, String value) async {
+    await (await _db).insert('settings', {'name': name, 'value': value},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> deleteBank(String bank) async {
+    await (await _db)
+        .delete('transactions', where: 'bank = ?', whereArgs: [bank]);
+  }
+
+  @override
   Future<void> clear() async {
     final db = await _db;
-    await db.delete('transactions');
-    await db.delete('corrections');
-    await db.delete('rejected_transfers');
+    await db.transaction((tx) async {
+      for (final table in [
+        'transactions', 'corrections', 'rejected_transfers', 'settings',
+      ]) {
+        await tx.delete(table);
+      }
+    });
   }
 }
 
@@ -187,6 +221,7 @@ class MemoryStore implements TransactionStore {
   final _txns = <String, Txn>{};
   final _corrections = <String, String>{};
   final _rejected = <String>{};
+  final _settings = <String, String>{};
 
   @override
   Future<List<Txn>> all() async =>
@@ -224,7 +259,20 @@ class MemoryStore implements TransactionStore {
   Future<void> rejectTransfer(String pairKey) async => _rejected.add(pairKey);
 
   @override
+  Future<Map<String, String>> settings() async => {..._settings};
+
+  @override
+  Future<void> saveSetting(String name, String value) async {
+    _settings[name] = value;
+  }
+
+  @override
+  Future<void> deleteBank(String bank) async =>
+      _txns.removeWhere((_, t) => t.bank == bank);
+
+  @override
   Future<void> clear() async {
+    _settings.clear();
     _txns.clear();
     _corrections.clear();
     _rejected.clear();

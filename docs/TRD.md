@@ -17,8 +17,9 @@ Last updated: 2026-12-25 · What the product should do is in [PRD.md](PRD.md).
 
 ```
 lib/
-  main.dart                      Main screens and import flow
-  transfers_page.dart            Confirm or reject possible transfers
+  main.dart                      Starts the app; welcome screen or the four tabs
+  app_state.dart                 What the screens show and every change they make
+  ui/                            Screens, shared widgets and the theme
   core/                          Rules only: no screens, files or database
     csv_statement_parser.dart    CSV reading, heading detection, row checks
     pdf_table.dart               Rebuilds a table from word positions
@@ -30,6 +31,7 @@ lib/
     banks.dart                   Bank names, recognised by table headings
     transfers.dart               Finds possible own transfers
     app_copies.dart              Hides PhonePe copies of bank payments
+    payee.dart                   Readable payment names, for display only
   data/
     pdf_statement.dart           Opens a PDF and gets its words
     transaction_store.dart       Encrypted database, and a test version
@@ -125,6 +127,10 @@ Database version: 2
 
 **rejected_transfers** (version 2): `pair` (TEXT, primary key)
 
+**settings** (version 3): `name` (TEXT, primary key), `value` (TEXT). Holds the
+user's name, the theme, and whether the welcome screen is done. It is encrypted with
+the rest and cleared by "Delete everything".
+
 Any change to these tables must raise the database `version` and add an
 `onUpgrade` step, so saved data is kept.
 
@@ -147,7 +153,7 @@ own manifest does not ask for it. Check this again on the release build.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 52 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 60 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports
@@ -156,6 +162,8 @@ Run `flutter analyze` and `flutter test`. There are 52 tests, covering:
 - key creation, reuse and loss
 - PhonePe, slice and six other layouts, placed on a page word by word
 - PhonePe copies of bank payments
+- the welcome, upload, search, category and delete steps, and every main screen on a
+  small phone with large text
 - transfer matching, the bank filter, and confirming or rejecting on screen
 
 **Checked by hand on a Nothing A142 (Android 16):** sample CSV, fake BOB and

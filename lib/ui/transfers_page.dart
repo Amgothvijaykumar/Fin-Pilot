@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'core/money.dart';
-import 'core/transfers.dart';
-import 'core/txn.dart';
+import '../core/money.dart';
+import '../core/payee.dart';
+import '../core/transfers.dart';
+import '../core/txn.dart';
+import 'widgets.dart';
 
 /// Lets the user confirm or reject possible transfers one at a time.
 class TransfersPage extends StatefulWidget {
@@ -36,7 +38,16 @@ class _TransfersPageState extends State<TransfersPage> {
 
   Widget _side(String label, Txn t) => Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text('$label ${t.bank} · ${isoDate(t.date)}\n${t.description}'),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 48, child: Text(label)),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${bankLabel(t.bank)} · ${dayLabel(t.date)}',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(payeeName(t.description)),
+            ]),
+          ),
+        ]),
       );
 
   @override

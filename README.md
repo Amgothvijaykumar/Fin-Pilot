@@ -30,6 +30,7 @@ and import it.
 - [x] PDF import: PhonePe, slice and other banks with a headed table
 - [x] Encrypted database, with the key held by the Android Keystore
 - [x] Bank filter, and transfers between own accounts
+- [x] Welcome screen, profile, guided upload, payment search
 - [ ] Embedding and local LLM categorisation
 - [ ] Chat with the four agents, and RAG
 - [ ] Product price API

@@ -1,0 +1,219 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+
+import 'core/analytics.dart';
+import 'core/app_copies.dart';
+import 'core/categorizer.dart';
+import 'core/csv_statement_parser.dart';
+import 'core/transfers.dart';
+import 'core/txn.dart';
+import 'data/pdf_statement.dart';
+import 'data/transaction_store.dart';
+
+/// What one import did, for the result screen.
+class ImportReport {
+  const ImportReport({
+    required this.bank,
+    required this.added,
+    required this.alreadySaved,
+    required this.unread,
+    required this.balanceMismatches,
+    required this.from,
+    required this.to,
+  });
+  final String bank;
+  final int added, alreadySaved, unread, balanceMismatches;
+  final DateTime from, to;
+}
+
+/// Payments saved for one bank.
+class BankData {
+  const BankData(this.name, this.count, this.from, this.to);
+  final String name;
+  final int count;
+  final DateTime from, to;
+}
+
+/// Everything the screens show, and every change they can make.
+class AppState extends ChangeNotifier {
+  AppState(this.store, {this.pickFile = _pickFile});
+
+  final TransactionStore store;
+
+  /// Replaced in tests. Android labels CSV files inconsistently, so any file can
+  /// be picked; PDFs are recognised by their content.
+  final Future<Uint8List?> Function() pickFile;
+
+  static Future<Uint8List?> _pickFile() async => (await openFile())?.readAsBytes();
+
+  bool loading = true;
+  bool failed = false;
+  String name = '';
+
+  /// Whether the welcome screen has been completed.
+  bool welcomed = false;
+  ThemeMode themeMode = ThemeMode.system;
+
+  List<Txn> _all = [];
+
+  /// Payments to show and count: no PhonePe copies of bank payments.
+  List<Txn> txns = [];
+  List<PossibleTransfer> transfers = [];
+  Set<String> unusual = {};
+  List<String> months = [];
+
+  /// The month shown, such as '2026-11', and the bank, or null for all banks.
+  String? month;
+  String? bank;
+
+  Future<void> load() async {
+    try {
+      final settings = await store.settings();
+      _all = await store.all();
+      txns = withoutAppCopies(_all);
+      transfers = findTransfers(txns, rejected: await store.rejectedTransfers());
+      unusual = findUnusual(txns).map((t) => t.key).toSet();
+      months = monthsOf(txns);
+      if (!months.contains(month)) month = months.firstOrNull;
+      if (!txns.any((t) => t.bank == bank)) bank = null;
+      name = settings['name'] ?? '';
+      welcomed = settings['welcomed'] == 'yes';
+      themeMode = ThemeMode.values.asNameMap()[settings['theme']] ?? ThemeMode.system;
+      failed = false;
+    } catch (_) {
+      failed = true;
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  List<String> get bankNames => {for (final t in txns) t.bank}.toList()..sort();
+
+  List<BankData> get savedBanks {
+    final groups = <String, List<Txn>>{};
+    for (final t in _all) {
+      groups.putIfAbsent(t.bank, () => []).add(t);
+    }
+    return [
+      for (final MapEntry(:key, :value) in groups.entries)
+        BankData(key, value.length, _first(value), _last(value)),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  /// Payments for the chosen bank and month, newest first.
+  List<Txn> get visible => [
+        for (final t in txns)
+          if ((bank == null || t.bank == bank) && monthKey(t.date) == month) t,
+      ];
+
+  Summary get summary => summarise(visible);
+
+  void showMonth(String value) {
+    month = value;
+    notifyListeners();
+  }
+
+  void showBank(String? value) {
+    bank = value;
+    notifyListeners();
+  }
+
+  Future<void> saveName(String value) async {
+    await store.saveSetting('name', value.trim());
+    name = value.trim();
+    notifyListeners();
+  }
+
+  Future<void> finishWelcome(String value) async {
+    await store.saveSetting('welcomed', 'yes');
+    welcomed = true;
+    await saveName(value);
+  }
+
+  Future<void> saveTheme(ThemeMode value) async {
+    await store.saveSetting('theme', value.name);
+    themeMode = value;
+    notifyListeners();
+  }
+
+  /// Reads and saves a statement. [askBank] is used only if the bank is not
+  /// recognised. Returns null if the user cancels there.
+  Future<ImportReport?> importStatement(
+      Uint8List bytes, Future<String?> Function() askBank) async {
+    final pdf = isPdf(bytes);
+    final parser = CsvStatementParser(Categorizer(await store.corrections()));
+    final result = pdf
+        ? parser.parsePdf(await readPdfWords(bytes))
+        : parser.parse(_decode(bytes));
+    final from = result.bank ?? await askBank();
+    if (from == null) return null;
+    final read = result.transactions;
+    final added = await store.addAll([for (final t in read) t.withBank(from)]);
+    month = monthKey(_last(read));
+    bank = null;
+    await load();
+    return ImportReport(
+        bank: from,
+        added: added,
+        alreadySaved: read.length - added,
+        unread: result.skippedRows.length,
+        balanceMismatches: result.balanceMismatches,
+        from: _first(read),
+        to: _last(read));
+  }
+
+  /// Sets the category of this payment and every other one to the same payee.
+  /// Returns how many payments changed.
+  Future<int> changeCategory(Txn txn, String category) async {
+    final key = Categorizer.merchantKey(txn.description, txn.isCredit);
+    if (key.isNotEmpty) await store.saveCorrection(key, category);
+    final changed = [
+      for (final t in _all)
+        if (t.key == txn.key ||
+            (key.isNotEmpty &&
+                Categorizer.merchantKey(t.description, t.isCredit) == key))
+          t.withCategory(category),
+    ];
+    await store.update(changed);
+    await load();
+    return changed.length;
+  }
+
+  Future<void> answerTransfer(PossibleTransfer pair, bool isTransfer) async {
+    if (isTransfer) {
+      await store.update([
+        pair.debit.withCategory(selfTransfer),
+        pair.credit.withCategory(selfTransfer),
+      ]);
+    } else {
+      await store.rejectTransfer(pair.key);
+    }
+    await load();
+  }
+
+  Future<void> deleteBank(String value) async {
+    await store.deleteBank(value);
+    await load();
+  }
+
+  Future<void> deleteEverything() async {
+    await store.clear();
+    await load();
+  }
+
+  static String _decode(List<int> bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return latin1.decode(bytes);
+    }
+  }
+
+  static DateTime _first(List<Txn> list) =>
+      list.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
+  static DateTime _last(List<Txn> list) =>
+      list.map((t) => t.date).reduce((a, b) => a.isAfter(b) ? a : b);
+}
