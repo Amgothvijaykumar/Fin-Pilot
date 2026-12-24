@@ -81,24 +81,56 @@ UsualMonth? usualMonth(List<Txn> txns) {
       });
 }
 
-/// The answer to "Can I afford it?", with the figures behind it.
+enum PurchaseAnswer {
+  /// The whole emergency fund is still there after paying.
+  yes,
+
+  /// At least a month of spending is left, but less than the emergency fund.
+  usesReserve,
+
+  /// Less than a month of spending is left.
+  leavesLittle,
+
+  /// The price is more than the money the user has.
+  notEnough,
+}
+
+/// The answer to "Can I afford it?", with the figures behind it. Paying for the item and
+/// building an emergency fund are separate questions, so they have separate figures.
 class PurchaseCheck {
-  PurchaseCheck(this.usual, {required this.pricePaise, required this.balancePaise})
-      : result = checkAffordability(
-            pricePaise: pricePaise,
-            balancePaise: balancePaise,
-            monthlyIncomePaise: usual.incomePaise,
-            monthlyExpensePaise: usual.spentPaise);
+  const PurchaseCheck(this.usual, {required this.pricePaise, required this.balancePaise});
 
   final UsualMonth usual;
   final int pricePaise, balancePaise;
-  final AffordabilityResult result;
 
-  int get reservePaise => result.reservePaise;
+  /// How many months of usual spending the emergency fund should cover.
+  static const reserveMonths = 3;
 
-  /// The most that can be spent now without touching the reserve.
+  PurchaseAnswer get answer => switch (leftPaise) {
+        < 0 => PurchaseAnswer.notEnough,
+        final left when left >= reservePaise => PurchaseAnswer.yes,
+        final left when left >= usual.spentPaise => PurchaseAnswer.usesReserve,
+        _ => PurchaseAnswer.leavesLittle,
+      };
+
+  /// What is left after paying. Negative if there is not enough.
+  int get leftPaise => balancePaise - pricePaise;
+
+  /// Whole days of usual spending that [leftPaise] covers.
+  int get daysLeft => leftPaise <= 0 || usual.spentPaise == 0
+      ? 0
+      : leftPaise * 30 ~/ usual.spentPaise;
+
+  /// What is missing for the item alone.
+  int get shortPaise => math.max(0, -leftPaise);
+
+  int get reservePaise => usual.spentPaise * reserveMonths;
+
+  /// What is missing in the emergency fund, without buying the item.
+  int get reserveShortPaise => math.max(0, reservePaise - balancePaise);
+
+  /// The most that can be spent now without touching the emergency fund.
   int get canSpendPaise => math.max(0, balancePaise - reservePaise);
-  int get shortPaise => math.max(0, pricePaise - (balancePaise - reservePaise));
 
   /// What a quarter less of the largest want would free each month, if any.
   (String, int)? get cut {
@@ -106,10 +138,10 @@ class PurchaseCheck {
     return top == null || top.value < 400 ? null : (top.key, top.value ~/ 4);
   }
 
-  /// Months to wait with that cut, or null if it is still not enough.
-  int? get monthsWithCut {
-    final saving = usual.leftPaise + (cut?.$2 ?? 0);
-    return saving <= 0 ? null : (shortPaise + saving - 1) ~/ saving;
+  /// Months to save [paise], also with [cut] if asked. Null if nothing is left to save.
+  int? monthsFor(int paise, {bool withCut = false}) {
+    final saving = usual.leftPaise + (withCut ? cut?.$2 ?? 0 : 0);
+    return saving <= 0 ? null : (paise + saving - 1) ~/ saving;
   }
 }
 

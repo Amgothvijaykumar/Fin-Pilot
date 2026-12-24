@@ -23,6 +23,19 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: "Can I afford it?" answers the purchase first (F10)
+**Why:** the user had enough money for a small item, but the app said to save for years. It
+had added the 3-month emergency fund to the price, without making that clear.
+**Changed:** the answer now shows money, less the price, and what is left or missing for the
+item alone. There are four answers: yes, uses emergency money, leaves very little (under one
+month of spending), and not enough yet. The emergency fund is a separate goal with its own
+time. Loan advice is shown only if there is not enough money. The old combined calculation
+was removed (`lib/core/spending_plan.dart`, `lib/ui/advisor_page.dart`). The rules file is
+now version 2, because one text described the old way.
+**Checked:** 137 tests, and the new answers viewed with made-up data. Not tested yet: on a
+phone.
+**Commit:** branch `feat/clearer-purchase-answer`
+
 ### 2026-12-25: The app checks official policy pages itself (F28)
 **Why:** the rules were part of the code, and the user wants the app, not a cloud job, to
 keep them current.

@@ -55,15 +55,50 @@ void main() {
     });
   });
 
-  test('a purchase shows what can be spent, what cannot, and how to get there', () {
+  group('a purchase', () {
     final u = usualMonth(_months())!; // spends 30,000, keeps 10,000
-    final yes = PurchaseCheck(u, pricePaise: 1000000, balancePaise: 12000000);
-    expect((yes.reservePaise, yes.canSpendPaise, yes.shortPaise), (9000000, 3000000, 0));
+    PurchaseCheck check(int price, int balance) =>
+        PurchaseCheck(u, pricePaise: price * 100, balancePaise: balance * 100);
 
-    final wait = PurchaseCheck(u, pricePaise: 5000000, balancePaise: 7000000);
-    expect((wait.canSpendPaise, wait.shortPaise, wait.result.monthsToSave), (0, 7000000, 7));
-    expect(wait.cut, ('Food', 150000));
-    expect(wait.monthsWithCut, 7); // 7,00,00 at 11,500 a month
+    test('is answered by what is left after paying', () {
+      for (final (price, balance, answer) in [
+        (10000, 120000, PurchaseAnswer.yes),
+        (30000, 120000, PurchaseAnswer.yes), // exactly three months are left
+        (30001, 120000, PurchaseAnswer.usesReserve),
+        (90000, 120000, PurchaseAnswer.usesReserve), // exactly one month
+        (90001, 120000, PurchaseAnswer.leavesLittle),
+        (500, 500, PurchaseAnswer.leavesLittle),
+        (501, 500, PurchaseAnswer.notEnough),
+      ]) {
+        expect(check(price, balance).answer, answer, reason: '$price of $balance');
+      }
+    });
+
+    test('a small price is not mixed up with the emergency fund', () {
+      final small = check(1500, 1600);
+      expect((small.leftPaise, small.shortPaise, small.daysLeft), (10000, 0, 0));
+      expect((small.reservePaise, small.reserveShortPaise), (9000000, 8840000));
+      expect(small.monthsFor(small.reserveShortPaise), 9);
+      expect(small.canSpendPaise, 0);
+      expect(check(1500, 16500).daysLeft, 15);
+    });
+
+    test('the wait is for the item only', () {
+      final wait = check(50000, 15000);
+      expect((wait.leftPaise, wait.shortPaise), (-3500000, 3500000));
+      expect(wait.monthsFor(wait.shortPaise), 4);
+      expect(wait.cut, ('Food', 150000));
+      expect(wait.monthsFor(wait.shortPaise, withCut: true), 4); // 35,000 at 11,500
+    });
+
+    test('nothing can be saved when all income is spent', () {
+      const none = PurchaseCheck(
+          UsualMonth(
+              months: ['2026-11'], isPartial: false, incomePaise: 100, byCategory: {'Rent': 200}),
+          pricePaise: 500,
+          balancePaise: 100);
+      expect((none.answer, none.monthsFor(400)), (PurchaseAnswer.notEnough, null));
+    });
   });
 
   group('latest balance', () {

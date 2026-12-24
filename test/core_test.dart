@@ -103,16 +103,4 @@ void main() {
     expect(emiPaise(5000000, 12, 12), 444244);
     expect(emiPaise(1200000, 0, 12), 100000);
   });
-
-  test('affordability covers all three outcomes', () {
-    AffordabilityResult check(int balance, int income) => checkAffordability(
-        pricePaise: 5000000,
-        balancePaise: balance,
-        monthlyIncomePaise: income,
-        monthlyExpensePaise: 2000000);
-    expect(check(11000000, 4000000).outcome, Affordability.withinSavings);
-    expect(check(6000000, 4000000).outcome, Affordability.saveFirst);
-    expect(check(6000000, 4000000).monthsToSave, 3);
-    expect(check(6000000, 2000000).outcome, Affordability.notOnCurrentPattern);
-  });
 }

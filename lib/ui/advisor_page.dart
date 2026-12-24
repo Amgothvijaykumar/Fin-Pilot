@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../core/ask.dart';
-import '../core/analytics.dart';
 import '../core/gov_rules.dart';
 import '../core/money.dart';
 import '../core/spending_plan.dart';
@@ -346,7 +345,7 @@ class _Point extends StatelessWidget {
       );
 }
 
-/// The answer to "Can I afford it?": what, why, how, and which rules apply.
+/// The answer to "Can I afford it?": first the item, then the emergency fund.
 class _Result extends StatelessWidget {
   const _Result(
       {required this.check, required this.item, required this.now, required this.book});
@@ -360,16 +359,15 @@ class _Result extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final usual = check.usual;
-    final outcome = check.result.outcome;
-    final yes = outcome == Affordability.withinSavings;
-    final months = check.result.monthsToSave;
-    final cut = check.cut, withCut = check.monthsWithCut;
+    final answer = check.answer;
+    final yes = answer == PurchaseAnswer.yes;
+    final notEnough = answer == PurchaseAnswer.notEnough;
     final rules = {
       // Only a tax on this kind of item, not any rule that shares a word.
       ...book.find(item, limit: 1).where((r) => r.title.startsWith('GST on')),
       ...book.find('emergency reserve', limit: 1),
-      if (!yes) ...book.find('loan full cost charges apr', limit: 1),
-      if (!yes) ...book.find('repo rate loan increase', limit: 1),
+      if (notEnough) ...book.find('loan full cost charges apr', limit: 1),
+      if (notEnough) ...book.find('repo rate loan increase', limit: 1),
     };
     return Panel(children: [
       Row(children: [
@@ -377,57 +375,106 @@ class _Result extends StatelessWidget {
             backgroundColor: yes ? scheme.secondaryContainer : scheme.tertiaryContainer,
             foregroundColor:
                 yes ? scheme.onSecondaryContainer : scheme.onTertiaryContainer,
-            child: Icon(yes ? Icons.check : Icons.hourglass_empty)),
+            child: Icon(switch (answer) {
+              PurchaseAnswer.yes => Icons.check,
+              PurchaseAnswer.notEnough => Icons.hourglass_empty,
+              _ => Icons.warning_amber,
+            })),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-              switch (outcome) {
-                Affordability.withinSavings => 'Yes, you can pay for this now',
-                Affordability.saveFirst => 'Not yet. Save for about ${plural(months, 'month')}',
-                Affordability.notOnCurrentPattern => 'Not at your current spending',
+              switch (answer) {
+                PurchaseAnswer.yes => 'Yes, you can pay for this now',
+                PurchaseAnswer.usesReserve => 'You can pay, but it uses emergency money',
+                PurchaseAnswer.leavesLittle => 'You can pay, but it leaves you very little',
+                PurchaseAnswer.notEnough => 'Not enough money yet',
               },
               style: text.titleLarge),
         ),
       ]),
       const SizedBox(height: 16),
-      _Line('You can spend now', check.canSpendPaise, strong: true),
-      _Line('Do not spend', check.reservePaise,
-          strong: true, note: 'Kept for emergencies: 3 months of your usual spending'),
-      const SizedBox(height: 8),
-      Text('Why', style: text.titleMedium),
-      _Line('Price', check.pricePaise),
       _Line('Money you have', check.balancePaise),
-      _Line('You usually spend each month', usual.spentPaise),
-      _Line(usual.leftPaise < 0 ? 'You overspend each month' : 'You usually keep each month',
-          usual.leftPaise.abs()),
-      if (!yes) _Line('Still to save', check.shortPaise, strong: true),
+      _Line('Price', check.pricePaise, minus: true),
+      const Divider(),
+      _Line(notEnough ? 'Still to save for this' : 'Left after paying', check.leftPaise.abs(),
+          strong: true),
       const SizedBox(height: 8),
-      Text('How to get there', style: text.titleMedium),
+      Text('What this means', style: text.titleMedium),
       const SizedBox(height: 6),
-      if (yes)
-        _Point('After paying you would have '
-            '${formatRupees(check.balancePaise - check.pricePaise)}, which still covers '
-            'your 3-month reserve.')
-      else ...[
-        if (outcome == Affordability.saveFirst)
-          _Point('Keep saving ${formatRupees(usual.leftPaise)} a month. You would be ready '
-              'in about ${plural(months, 'month')}.')
-        else
-          const _Point('You spend as much as you receive or more, so there is nothing to '
-              'save yet. Lower your spending first.'),
-        if (cut != null)
-          _Point('Spend a quarter less on ${cut.$1} to keep ${formatRupees(cut.$2)} more a '
-              'month. ${withCut == null ? 'That alone is not enough.' : 'You would be '
-                  'ready in about ${plural(withCut, 'month')}.'}'),
-        const _Point('A cheaper model or a used one lowers the price you need.'),
-        const _Point('With an EMI you pay later but often pay more in total. Compare the '
-            'full cost first.'),
-      ],
+      ...switch (answer) {
+        PurchaseAnswer.yes => [
+            const _Point('Your emergency money is still complete after paying.'),
+          ],
+        PurchaseAnswer.usesReserve => [
+            _Point('${_covers()} It is safer to wait if you do not need this now.'),
+          ],
+        PurchaseAnswer.leavesLittle => [
+            _Point('${_covers()} Wait until your next income, unless you need this now.'),
+          ],
+        PurchaseAnswer.notEnough => _howToPay(),
+      },
       if (usual.isPartial)
         const _Point('This uses only part of a month, so treat it as a rough guess.'),
+      const SizedBox(height: 8),
+      ..._emergencyMoney(text),
       const SizedBox(height: 8),
       Text('Official guidance behind this', style: text.titleMedium),
       for (final r in rules) RuleTile(rule: r, now: now),
     ]);
+  }
+
+  String _covers() {
+    final days = check.daysLeft;
+    return 'You usually spend ${formatRupees(check.usual.spentPaise)} a month, so '
+        '${formatRupees(check.leftPaise)} lasts '
+        '${days == 0 ? 'less than a day' : 'about ${plural(days, 'day')}'}.';
+  }
+
+  List<Widget> _howToPay() {
+    final months = check.monthsFor(check.shortPaise);
+    final faster = check.monthsFor(check.shortPaise, withCut: true);
+    final cut = check.cut;
+    return [
+      if (months != null)
+        _Point('You usually keep ${formatRupees(check.usual.leftPaise)} a month, so you '
+            'could pay in about ${plural(months, 'month')}. That would use all your money.')
+      else
+        const _Point('You spend as much as you receive or more, so there is nothing to '
+            'save yet. Lower your spending first.'),
+      if (cut != null && faster != null && (months == null || faster < months))
+        _Point('Spend a quarter less on ${cut.$1} to keep ${formatRupees(cut.$2)} more a '
+            'month. You could pay in about ${plural(faster, 'month')}.'),
+      const _Point('A cheaper model or a used one lowers the price you need.'),
+      const _Point('With an EMI you pay later but often pay more in total. Compare the '
+          'full cost first.'),
+    ];
+  }
+
+  /// A goal of its own, so that it is not mistaken for the cost of the item.
+  List<Widget> _emergencyMoney(TextTheme text) {
+    final short = check.reserveShortPaise;
+    final months = check.monthsFor(short);
+    return [
+      Text('Your emergency money', style: text.titleMedium),
+      const SizedBox(height: 4),
+      const Text('A separate goal, for a job loss or a hospital bill. It is not part of the '
+          'price.'),
+      _Line('Goal', check.reservePaise,
+          note: '${PurchaseCheck.reserveMonths} months × '
+              '${formatRupees(check.usual.spentPaise)} usual spending'),
+      _Line('You have now', check.balancePaise),
+      _Line(short > 0 ? 'Still to build' : 'Free to spend above the goal',
+          short > 0 ? short : check.canSpendPaise,
+          strong: true),
+      if (short > 0) ...[
+        const SizedBox(height: 6),
+        _Point(months == null
+            ? 'You spend as much as you receive or more, so this cannot grow yet. Lower '
+                'your spending first.'
+            : 'At ${formatRupees(check.usual.leftPaise)} a month this takes about '
+                '${plural(months, 'month')}. Start with one month of spending, '
+                '${formatRupees(check.usual.spentPaise)}.'),
+      ],
+    ];
   }
 }

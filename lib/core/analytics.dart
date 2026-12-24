@@ -82,34 +82,3 @@ int emiPaise(int principalPaise, double annualRatePercent, int months) {
   final growth = math.pow(1 + r, months);
   return (principalPaise * r * growth / (growth - 1)).round();
 }
-
-enum Affordability { withinSavings, saveFirst, notOnCurrentPattern }
-
-class AffordabilityResult {
-  const AffordabilityResult(this.outcome, this.reservePaise, this.monthsToSave);
-  final Affordability outcome;
-  final int reservePaise;
-  final int monthsToSave;
-}
-
-/// Can [pricePaise] be paid while still keeping an emergency reserve?
-AffordabilityResult checkAffordability({
-  required int pricePaise,
-  required int balancePaise,
-  required int monthlyIncomePaise,
-  required int monthlyExpensePaise,
-  int reserveMonths = 3,
-}) {
-  if (pricePaise <= 0) throw ArgumentError('Price must be more than zero');
-  final reserve = monthlyExpensePaise * reserveMonths;
-  final shortfall = pricePaise + reserve - balancePaise;
-  if (shortfall <= 0) {
-    return AffordabilityResult(Affordability.withinSavings, reserve, 0);
-  }
-  final saving = monthlyIncomePaise - monthlyExpensePaise;
-  if (saving <= 0) {
-    return AffordabilityResult(Affordability.notOnCurrentPattern, reserve, 0);
-  }
-  return AffordabilityResult(
-      Affordability.saveFirst, reserve, (shortfall + saving - 1) ~/ saving);
-}

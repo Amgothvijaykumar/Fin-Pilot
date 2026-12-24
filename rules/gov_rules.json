@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "version": 1,
+  "version": 2,
   "checked": "2026-12-25",
   "rules": [
     {
       "title": "Keep 3 to 6 months of expenses for emergencies",
-      "text": "The National Centre for Financial Education advises an emergency fund of 3 to 6 months of living expenses. FinPilot keeps 3 months aside in its answers.",
+      "text": "The National Centre for Financial Education advises an emergency fund of 3 to 6 months of living expenses. FinPilot uses 3 months as your goal.",
       "words": "reserve save saving safety cushion job loss hospital rainy day",
       "source": "National Centre for Financial Education",
       "url": "https://ncfe.org.in/financial-wellbeing/",

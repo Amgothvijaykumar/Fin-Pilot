@@ -155,8 +155,12 @@ unless the user chose "People".
   only partly covers is left out, unless there is nothing else.
 - **Limit for wants:** income, less needs, other payments (people, cash, no category) and
   the savings goal. The goal starts at 20% and the user can change it.
-- **Purchase:** three months of usual spending are kept aside. The lower end of the 3 to 6
-  months advised by the National Centre for Financial Education is used.
+- **Purchase:** the price is taken from the money the user has. What is left decides the
+  answer: three months of usual spending or more is "yes", one to three months "uses
+  emergency money", less than one month "leaves very little", and below zero is "not
+  enough". The waiting time is for the item alone.
+- **Emergency fund:** a separate goal of three months of usual spending. This is the lower
+  end of the 3 to 6 months advised by the National Centre for Financial Education.
 - **Balance:** taken from the last payment of each bank. It is left empty if the last
   payment of the day is not clear.
 - **Rules (retrieval):** `rule_search.dart` ranks the rules with BM25. The matching rule is
@@ -257,7 +261,7 @@ permission is removed.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 134 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 137 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports

@@ -44,7 +44,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F7 | Categories by keyword, with remembered corrections | ✅ | A correction applies to other payments to the same payee |
 | F8 | Monthly dashboard | ✅ | Shows income, spending, savings and categories |
 | F9 | Flag unusually high spending | ✅ | Only the unusual food order in the sample is flagged |
-| F10 | "Can I afford it?" check and monthly plan | ✅ | Shows what can be spent, what cannot, why, and how to get there. Keeps a 3-month reserve |
+| F10 | "Can I afford it?" check and monthly plan | ✅ | Shows what is left after paying, what that means, and how to get there. The 3-month emergency fund is a separate goal |
 | F11 | Encrypted database | ✅ | The file on the phone cannot be read without the key |
 | F12 | Transfers between own accounts | 🟡 | BOB to Jio is not counted as income or spending once confirmed (not tried on real transfers yet) |
 | F13 | Record and filter by bank | 🟡 | Totals can be shown for one bank or all |

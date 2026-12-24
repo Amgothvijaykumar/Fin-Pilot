@@ -298,14 +298,31 @@ void main() {
     expect(find.text('60,011.00'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Price'), '90000');
     await _tapText(tester, 'Check');
-    // Spends 30,000 a month and keeps 10,000, so the reserve is 90,000.
-    expect(find.text('Not yet. Save for about 12 months'), findsOneWidget);
-    expect(find.text('Do not spend'), findsOneWidget);
-    expect(find.text('₹1,19,989'), findsOneWidget); // still to save
-    expect(find.textContaining('a quarter less on Food'), findsOneWidget);
+    // 90,000 - 60,011 is missing, and 10,000 is kept each month.
+    expect(find.text('Not enough money yet'), findsOneWidget);
+    expect(find.text('Still to save for this'), findsOneWidget);
+    expect(find.text('₹29,989'), findsNWidgets(2)); // also missing in the emergency fund
+    expect(find.textContaining('could pay in about 3 months'), findsOneWidget);
+    expect(find.text('A separate goal, for a job loss or a hospital bill. It is not part of '
+        'the price.'), findsOneWidget);
     expect(find.text('Keep 3 to 6 months of expenses for emergencies'), findsOneWidget);
     expect(find.text('A lender must show the full cost of a loan'), findsOneWidget);
     expect(find.textContaining('GST on'), findsNothing); // not an air conditioner
+  });
+
+  testWidgets('a small price that empties the account is explained', (tester) async {
+    await _open(tester, await planStore());
+    await _tapText(tester, 'Can I afford a MacBook Air?');
+    await tester.enterText(find.widgetWithText(TextField, 'Price'), '1500');
+    await tester.enterText(find.widgetWithText(TextField, 'Money you have now'), '1600');
+    await _tapText(tester, 'Check');
+    expect(find.text('You can pay, but it leaves you very little'), findsOneWidget);
+    expect(find.text('Left after paying'), findsOneWidget);
+    expect(find.text('₹100'), findsOneWidget);
+    expect(find.textContaining('₹100 lasts less than a day'), findsOneWidget);
+    expect(find.textContaining('this takes about 9 months'), findsOneWidget);
+    expect(find.textContaining('Still to save'), findsNothing);
+    expect(find.textContaining('EMI'), findsNothing);
   });
 
   testWidgets('the monthly plan follows the savings goal', (tester) async {
