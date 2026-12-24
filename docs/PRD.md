@@ -62,7 +62,7 @@ Status: ✅ done · 🟡 partly done · ⬜ not started
 | F26 | Sort payments by brand, shop words, UPI ID, people and own money, and mark small unclear ones as likely food | 🟡 | Real statements: 29 of 431 payments left to sort, down from 392. Another 107 are marked likely food (not yet confirmed by the user) |
 | F22 | Recognise repeat payees | 🟡 | One correction applies to a payee whose UPI ID is hidden (works on a real statement in tests; not yet tried in the app) |
 | F27 | Dashboard design: Dashboard, Advisor, Activity, Import | 🟡 | Matches the design given by the user (so far: viewed with made-up data only) |
-| F28 | Government rules with sources, searched on the phone and kept current by the app | 🟡 | The repo rate and savings rates update by themselves, doubtful rules are marked, and new RBI titles are listed (so far: real pages read from a computer only). Other rules need a person |
+| F28 | Government rules with sources, searched on the phone and kept current by the app | 🟡 | The repo rate and savings rates update by themselves, doubtful rules are marked, and new RBI titles are listed (all checks worked on a phone; the background run is not confirmed yet). Other rules need a person |
 
 ## 5. Order of work
 

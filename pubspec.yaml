@@ -32,3 +32,4 @@ flutter:
   uses-material-design: true
   assets:
     - rules/gov_rules.json
+    - rules/site_certificates.pem

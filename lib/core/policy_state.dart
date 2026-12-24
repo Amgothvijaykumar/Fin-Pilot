@@ -26,6 +26,9 @@ class PolicyState {
   Map<String, int> misses = {};
   List<RbiNews> news = [];
 
+  /// The sites that could not be read on the last try.
+  Map<PolicyCheck, String> unread = {};
+
   /// When each check was last tried, and when it last worked.
   Map<PolicyCheck, DateTime> tried = {}, worked = {};
 
@@ -96,6 +99,7 @@ class PolicyState {
           for (final n in news)
             {'title': n.title, 'url': n.url, 'date': n.date.toIso8601String()},
         ],
+        'unread': {for (final e in unread.entries) e.key.name: e.value},
         'tried': {for (final e in tried.entries) e.key.name: e.value.toIso8601String()},
         'worked': {for (final e in worked.entries) e.key.name: e.value.toIso8601String()},
       });
@@ -131,6 +135,11 @@ class PolicyState {
               date: DateTime.parse(n['date']! as String),
             ),
         ]
+        ..unread = {
+          for (final e in ((d['unread'] ?? const <String, Object?>{}) as Map<String, Object?>)
+              .entries)
+            PolicyCheck.values.byName(e.key): e.value! as String,
+        }
         ..tried = dates('tried')
         ..worked = dates('worked');
     } catch (_) {

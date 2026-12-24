@@ -23,6 +23,19 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Read two official sites that phones refused (F28)
+**Why:** on a phone, "Check now" could not read the savings rates or the insurance and
+pension pages.
+**Cause:** nsiindia.gov.in and financialservices.gov.in do not send the certificate that links
+them to a trusted issuer. Computers often fetch it by themselves; Android does not.
+**Changed:** the missing public certificates are in `rules/site_certificates.pem` and are
+used by `fetchPage`. Site identity checks stay on. "Government rules" now names the site that
+could not be read.
+**Checked:** 138 tests. With the trusted issuers copied from a phone, both sites failed
+without the file and passed with it. The user confirmed that all five checks work on a phone. Not
+tested yet: the background check, which Android has scheduled.
+**Commit:** branch `fix/site-certificates`
+
 ### 2026-12-25: "Can I afford it?" answers the purchase first (F10)
 **Why:** the user had enough money for a small item, but the app said to save for years. It
 had added the 3-month emergency fund to the price, without making that clear.

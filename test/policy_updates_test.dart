@@ -274,6 +274,8 @@ void main() {
       for (final c in PolicyCheck.values) {
         expect(state.failed(c), isTrue, reason: c.name);
       }
+      expect(state.unread[PolicyCheck.pages], 'www.pib.gov.in');
+      expect(state.unread[PolicyCheck.savings], 'www.nsiindia.gov.in');
       expect(state.news, hasLength(1));
       // Blocked sites are not asked again on the same day.
       await sites.rules();
@@ -368,6 +370,11 @@ void main() {
       }
     });
 
+    test('the added certificates can be read', () {
+      final file = File('rules/site_certificates.pem').readAsBytesSync();
+      expect(() => SecurityContext().setTrustedCertificatesBytes(file), returnsNormally);
+    });
+
     test('only secure official addresses are built in', () {
       for (final a in [repoAddress, savingsAddress, ...feedAddresses]) {
         expect(RuleBook.isOfficialUrl('$a'), isTrue, reason: '$a');
@@ -431,7 +438,7 @@ void main() {
       sites.time = sites.time.add(const Duration(minutes: 1));
       await tap(tester, find.text('Check now'));
       expect(find.text('Checked, but not every site could be read'), findsOneWidget);
-      expect(find.textContaining('Could not be read on the last try'), findsOneWidget);
+      expect(find.textContaining('Could not read www.rbi.org.in on the last try'), findsOneWidget);
     });
 
     testWidgets('nothing is read when turned off or before the welcome', (tester) async {

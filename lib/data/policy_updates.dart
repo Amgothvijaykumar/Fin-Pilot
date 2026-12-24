@@ -105,24 +105,26 @@ class PolicyChecker {
   Future<PolicyState> run({bool all = false}) async {
     final state = await load();
     var book = await _book(state);
-    Future<void> check(PolicyCheck c, Future<void> Function() work) async {
+    Future<void> check(PolicyCheck c, String site, Future<void> Function() work) async {
       if (!all && !_isDue(state, c, book)) return;
       try {
         await work();
         state.tried[c] = state.worked[c] = now();
+        state.unread.remove(c);
       } on SocketException {
         // Probably offline, so it is tried again the next time.
-      } catch (_) {
+      } catch (e) {
         state.tried[c] = now();
+        state.unread[c] = e is _Unread ? e.sites.join(', ') : site;
       }
     }
 
     await Future.wait([
-      check(PolicyCheck.book, () async {
+      check(PolicyCheck.book, rulesAddress.host, () async {
         final file = await fetch(rulesAddress);
         if (RuleBook.parse(file).version > book.version) state.bookFile = file;
       }),
-      check(PolicyCheck.savings, () async {
+      check(PolicyCheck.savings, savingsAddress.host, () async {
         final read = readSavingsRates(await fetch(savingsAddress), now());
         final last = state.savings;
         if (last != null && read.until.isBefore(last.until)) {
@@ -132,7 +134,7 @@ class PolicyChecker {
       }),
       () async {
         // One after the other, because both are on the same site.
-        await check(PolicyCheck.repo, () async {
+        await check(PolicyCheck.repo, repoAddress.host, () async {
           final rate = readRepoRate(await fetch(repoAddress));
           final last = state.repo ?? book.rules.where((r) => r.live == 'repo').firstOrNull?.value;
           if (last != null && (rate - last).abs() > 2) {
@@ -140,7 +142,7 @@ class PolicyChecker {
           }
           state.repo = rate;
         });
-        await check(PolicyCheck.news, () async {
+        await check(PolicyCheck.news, repoAddress.host, () async {
           final found = {for (final n in state.news) n.url: n};
           for (final a in feedAddresses) {
             for (final n in readRbiFeed(await fetch(a))) {
@@ -157,7 +159,7 @@ class PolicyChecker {
     ]);
     // After a new rules file, so that its pages are the ones that are read.
     book = await _book(state);
-    await check(PolicyCheck.pages, () => _readPages(state, book));
+    await check(PolicyCheck.pages, '', () => _readPages(state, book));
     await store.write(state.toJson());
     return state;
   }
@@ -168,20 +170,22 @@ class PolicyChecker {
       needed.putIfAbsent(w.url, () => {}).addAll(w.has);
     }
     final misses = <String, int>{};
-    Object? problem;
+    final unread = <String>{};
     for (final MapEntry(key: url, value: phrases) in needed.entries) {
       final before = state.misses[url] ?? 0;
       try {
         final text = pageText(await fetch(Uri.parse(url)));
         if (!phrases.every((phrase) => pageSays(text, phrase))) misses[url] = before + 1;
-      } catch (e) {
+      } on SocketException {
+        rethrow;
+      } catch (_) {
         // A page that cannot be opened says nothing about the rule.
         if (before > 0) misses[url] = before;
-        problem = e;
+        unread.add(Uri.parse(url).host);
       }
     }
     state.misses = misses;
-    if (problem != null) throw problem;
+    if (unread.isNotEmpty) throw _Unread(unread);
   }
 
   /// New documents once a day, because the feed is short. The rest once a week, or once a
@@ -201,9 +205,28 @@ class PolicyChecker {
   }
 }
 
+class _Unread implements Exception {
+  const _Unread(this.sites);
+  final Set<String> sites;
+}
+
+/// Trusts what the phone trusts. Two official sites do not send every certificate that
+/// links them to a trusted issuer, so those public ones are added here. Every check of a
+/// site's identity stays on.
+Future<SecurityContext> _security() async {
+  final context = SecurityContext(withTrustedRoots: true);
+  try {
+    final file = await rootBundle.load('rules/site_certificates.pem');
+    context.setTrustedCertificatesBytes(Uint8List.sublistView(file));
+  } catch (_) {
+    // The other sites can still be read.
+  }
+  return context;
+}
+
 /// Reads one public page. Only secure addresses, and only redirects on the same site.
 Future<String> fetchPage(Uri address) async {
-  final client = HttpClient()
+  final client = HttpClient(context: await _security())
     ..connectionTimeout = const Duration(seconds: 10)
     ..userAgent = 'FinPilot';
   try {

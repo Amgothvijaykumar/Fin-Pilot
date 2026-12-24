@@ -188,6 +188,12 @@ unless the user chose "People".
 - A rule is marked only after its page was wrong twice in a row.
 - Only a page that is kept current can be watched. A press release never changes.
 - Requests use HTTPS, follow redirects on the same site only, and read at most 3 MB.
+- **Missing certificates:** nsiindia.gov.in and financialservices.gov.in do not send the
+  intermediate certificate they need. `rules/site_certificates.pem` has it: GlobalSign GCC R46
+  DV TLS CA 2025, and Let's Encrypt YE1 to YE3 and YR1 to YR3 with their links to ISRG Root
+  X1. All lead to issuers that Android already trusts. They came from the issuers' own
+  addresses. The first of them expires in September 2028. If a site changes its issuer, its
+  check fails until the file is updated. Never turn certificate checks off instead.
 - Results are kept in `policies.json` in the app's private folder, not in the database, so a
   background check never opens the user's payments. It holds public information only.
 - Android decides when the background check runs, and battery saving can delay it. The app
@@ -261,7 +267,7 @@ permission is removed.
 
 ## 6. Testing
 
-Run `flutter analyze` and `flutter test`. There are 137 tests, covering:
+Run `flutter analyze` and `flutter test`. There are 138 tests, covering:
 
 - amounts, dates, masking, categories and calculations
 - CSV layouts, wrong balances and repeated imports

@@ -174,7 +174,9 @@ class _Checks extends StatelessWidget {
   String _status(PolicyCheck c) {
     final worked = app.policy.worked[c];
     final last = worked == null ? 'Not read yet' : 'Last read ${dayLabel(worked)}';
-    return app.policy.failed(c) ? 'Could not be read on the last try. $last' : last;
+    return app.policy.failed(c)
+        ? 'Could not read ${app.policy.unread[c] ?? 'the site'} on the last try. $last'
+        : last;
   }
 }
 
