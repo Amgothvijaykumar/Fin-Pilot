@@ -1,7 +1,8 @@
 import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../core/txn.dart';
+import 'database_key.dart';
 
 abstract class TransactionStore {
   Future<List<Txn>> all();
@@ -14,13 +15,63 @@ abstract class TransactionStore {
   Future<void> clear();
 }
 
+/// Everything is kept in a database encrypted with SQLCipher (AES-256).
 class SqliteStore implements TransactionStore {
   Future<Database>? _opening;
 
-  Future<Database> get _db => _opening ??= _open();
+  Future<Database> get _db => _opening ??= _open().catchError((Object e) {
+        _opening = null; // Allow another try.
+        throw e;
+      });
 
-  Future<Database> _open() async => openDatabase(
-        p.join(await getDatabasesPath(), 'finpilot.db'),
+  Future<Database> _open() async {
+    final folder = await getDatabasesPath();
+    final path = p.join(folder, 'finpilot_encrypted.db');
+    final key = await databaseKey(mayCreate: !await databaseExists(path));
+    final db = await _openEncrypted(path, key);
+    try {
+      await _moveUnencrypted(p.join(folder, 'finpilot.db'), db);
+    } catch (_) {
+      await db.close();
+      rethrow;
+    }
+    return db;
+  }
+
+  /// Early versions had no encryption. Copy that data across, and remove the
+  /// old file only once every row is known to be in the encrypted database.
+  static Future<void> _moveUnencrypted(String oldPath, Database db) async {
+    if (!await databaseExists(oldPath)) return;
+    final old = await openDatabase(oldPath);
+    try {
+      await db.transaction((tx) async {
+        for (final (table, id) in [
+          ('transactions', 'txn_key'),
+          ('corrections', 'merchant'),
+        ]) {
+          final rows = await old.query(table);
+          final batch = tx.batch();
+          for (final row in rows) {
+            batch.insert(table, row, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+          await batch.commit(noResult: true);
+          final saved = {
+            for (final r in await tx.query(table, columns: [id])) r[id],
+          };
+          if (!rows.every((r) => saved.contains(r[id]))) {
+            throw StateError('Not every saved row could be encrypted.');
+          }
+        }
+      });
+    } finally {
+      await old.close();
+    }
+    await deleteDatabase(oldPath);
+  }
+
+  static Future<Database> _openEncrypted(String path, String key) => openDatabase(
+        path,
+        password: key,
         version: 1,
         onCreate: (db, _) async {
           await db.execute('''

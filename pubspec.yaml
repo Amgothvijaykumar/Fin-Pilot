@@ -11,8 +11,9 @@ dependencies:
     sdk: flutter
   file_selector: ^1.0.3
   path: ^1.9.0
-  sqflite: ^2.3.3
   pdfrx: ^3.8.2
+  sqflite_sqlcipher: ^3.4.1
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
