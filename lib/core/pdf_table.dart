@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'csv_statement_parser.dart';
 
 /// A word and where it sits on the page. [y] is its middle and grows downwards.
@@ -31,12 +33,13 @@ List<List<List<String>>> extractTables(List<List<PdfWord>> pages) {
       body = [];
     }
 
-    for (final line in lines) {
-      final found = _Header.find(line, size);
+    for (var i = 0; i < lines.length; i++) {
+      final (found, used) = _Header.find(lines, i, size);
       if (found == null) {
-        body.add(line);
+        body.add(lines[i]);
         continue;
       }
+      i += used - 1;
       flush();
       if (tables.isEmpty || found.labels.join('|') != tables.last.first.join('|')) {
         tables.add([found.labels]);
@@ -77,7 +80,40 @@ class _Header {
   final int description;
   final List<int> dates;
 
-  static _Header? find(_Line line, double size) {
+  static final _headingWord = RegExp(
+      r'^(?:TRANSACTION|TXN|DATE|VALUE|POST(?:ING)?|NARRATION|DESCRIPTION|'
+      r'PARTICULARS|REMARKS|DETAILS|CHQ|CHEQUE|REF|REFERENCE|NO|NUMBER|'
+      r'WITHDRAWALS?|DEBITS?|DEPOSITS?|CREDITS?|DR|CR|AMOUNT|AMT|RS|INR|'
+      r'CLOSING|RUNNING|BALANCE|BAL|TYPE)$');
+
+  /// Looks for headings starting at line [i], which may take up to three
+  /// lines ("TRANSACTION" above "DATE"). Returns the number of lines used.
+  static (_Header?, int) find(List<_Line> lines, int i, double size) {
+    final cells = _cells(lines[i], size);
+    var used = 1;
+    while (used < 3 && i + used < lines.length) {
+      final next = lines[i + used];
+      final onlyHeadings = next.words.every((w) => _headingWord
+          .hasMatch(w.text.toUpperCase().replaceAll(RegExp('[^A-Z]'), '')));
+      if (!onlyHeadings || next.y - lines[i + used - 1].y > size * 2.6) break;
+      for (final c in _cells(next, size)) {
+        final above = cells.indexWhere((a) => a.left < c.right && c.left < a.right);
+        if (above < 0) {
+          cells.add(c);
+        } else {
+          final a = cells[above];
+          cells[above] = PdfWord('${a.text} ${c.text}', min(a.left, c.left),
+              max(a.right, c.right), a.y, a.height);
+        }
+      }
+      used++;
+    }
+    cells.sort((a, b) => a.left.compareTo(b.left));
+    final columns = detectColumns([for (final c in cells) c.text]);
+    return columns.usable ? (_Header(cells, columns), used) : (null, 1);
+  }
+
+  static List<PdfWord> _cells(_Line line, double size) {
     final cells = <PdfWord>[];
     for (final w in line.words) {
       final last = cells.isEmpty ? null : cells.last;
@@ -88,8 +124,7 @@ class _Header {
         cells.add(w);
       }
     }
-    final columns = detectColumns([for (final c in cells) c.text]);
-    return columns.usable ? _Header(cells, columns) : null;
+    return cells;
   }
 
   /// Dates sit under their heading.
@@ -105,16 +140,21 @@ class _Header {
     return null;
   }
 
-  /// Amounts line up with the right edge of their heading.
+  /// Amounts line up with either the right edge or the middle of their heading.
   int column(PdfWord w, double size) {
-    if (description + 1 >= cells.length ||
-        w.left < cells[description + 1].left - size * 0.5) {
-      return description;
-    }
+    var best = description;
+    var distance = double.infinity;
     for (var i = description + 1; i < cells.length; i++) {
-      if (w.right <= cells[i].right + size * 0.5) return i;
+      final c = cells[i];
+      final d = min((c.right - w.right).abs(),
+          ((c.left + c.right) - (w.left + w.right)).abs() / 2);
+      if (d < distance) (best, distance) = (i, d);
     }
-    return cells.length - 1;
+    if (best == description) return best;
+    if (w.left >= cells[description + 1].left - size * 0.5) return best;
+    // A long amount can start further left than its heading.
+    final isAmount = RegExp(r'^[\d,]+\.\d\d$').hasMatch(w.text);
+    return isAmount && distance < size * 0.5 ? best : description;
   }
 }
 
@@ -164,10 +204,36 @@ List<List<String>> _rows(List<_Line> lines, _Header header, double size) {
   }
 
   final groups = _assign(anchors, texts, size);
+  final cut = _cutLength(groups);
   for (var i = 0; i < rows.length; i++) {
-    rows[i][header.description] = groups[i].fold('', joinWrapped);
+    rows[i][header.description] = cut == null
+        ? groups[i].fold('', joinWrapped)
+        : _joinCut(groups[i], cut);
   }
   return rows;
+}
+
+/// Some banks cut descriptions after a fixed number of characters, even inside
+/// a word ("VIJAY KU" / "MAR"). Returns that number if the page shows it.
+int? _cutLength(List<List<String>> groups) {
+  final lengths = [
+    for (final g in groups)
+      for (final line in g.take(max(0, g.length - 1))) line.length,
+  ];
+  if (lengths.length < 2) return null;
+  final longest = lengths.reduce(max);
+  // One shorter means the cut fell on a space, which the PDF does not keep.
+  return lengths.every((l) => l >= longest - 1) ? longest : null;
+}
+
+String _joinCut(List<String> lines, int cut) {
+  var text = lines.isEmpty ? '' : lines.first;
+  for (var i = 1; i < lines.length; i++) {
+    text = lines[i - 1].length == cut
+        ? '$text${lines[i]}'
+        : joinWrapped(text, lines[i]);
+  }
+  return text;
 }
 
 /// Decides which text lines belong to which row. A wrapped description is
