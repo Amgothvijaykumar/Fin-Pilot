@@ -15,15 +15,15 @@ import 'fake_jio_pdf.dart';
 import 'fake_sbi_pdf.dart';
 
 const _first = <FakeRow>[
-  ('01-08-2026', ['Opening Balance'], '', '', '28.78 Cr'),
-  ('01-08-2026', ['UPI/111122223333/09:10:50/UPI/9000000001@', 'axl/Paym'], '', '150.00', '178.78 Cr'),
-  ('02-08-2026', ['UPI/111122224444/10:00:00/UPI/swiggy@axl/', 'Payment from Ph'], '120.50', '', '58.28 Cr'),
-  ('03-08-2026', ['NEFT SALARY DEMO TECH LTD'], '', '1,45,000.00', '1,45,058.28 Cr'),
-  ('04-08-2026', ['UPI/111122225555/11:00:00/UPI/', 'a.very.long.demo.shop.name.900000', '0002@oksbi/groceries for the', 'whole month/Paym'], '2,000.00', '', '1,43,058.28 Cr'),
-  ('04-08-2026', ['ATM CASH WDL'], '3,000.00', '', '1,40,058.28 Cr'),
+  ('01-08-2026', ['Opening Balance'], '', '', '40.00 Cr'),
+  ('01-08-2026', ['UPI/111122223333/09:00:00/UPI/9000000001@', 'axl/Paym'], '', '200.00', '240.00 Cr'),
+  ('02-08-2026', ['UPI/111122224444/10:00:00/UPI/swiggy@axl/', 'Payment from Ph'], '120.50', '', '119.50 Cr'),
+  ('03-08-2026', ['NEFT SALARY DEMO TECH LTD'], '', '1,45,000.00', '1,45,119.50 Cr'),
+  ('04-08-2026', ['UPI/111122225555/11:00:00/UPI/', 'a.very.long.demo.shop.name.900000', '0002@oksbi/groceries for the', 'whole month/Paym'], '2,000.00', '', '1,43,119.50 Cr'),
+  ('04-08-2026', ['ATM CASH WDL'], '3,000.00', '', '1,40,119.50 Cr'),
 ];
 const _second = <FakeRow>[
-  ('05-08-2026', ['UPI/111122226666/12:00:00/UPI/uber@ybl/Paym'], '58.28', '', '1,40,000.00 Cr'),
+  ('05-08-2026', ['UPI/111122226666/12:00:00/UPI/uber@ybl/Paym'], '119.50', '', '1,40,000.00 Cr'),
   ('31-08-2026', ['Closing Balance'], '', '', '1,40,000.00 Cr'),
 ];
 
@@ -42,13 +42,13 @@ void main() {
       expect(result.bank, bankOfBaroda);
       final t = result.transactions;
       expect([for (final x in t) x.isCredit ? x.amountPaise : -x.amountPaise],
-          [15000, -12050, 14500000, -200000, -300000, -5828]);
+          [20000, -12050, 14500000, -200000, -300000, -11950]);
       expect(t.last.balancePaise, 14000000);
       expect(result.skippedRows, isEmpty);
       expect(result.balanceMismatches, 0);
       expect([for (final x in t) x.category],
           [uncategorised, 'Food', 'Salary', uncategorised, 'Cash', 'Transport']);
-      expect(t.first.description, 'UPI/XXXX3333/09:10:50/UPI/[ID]/Paym');
+      expect(t.first.description, 'UPI/XXXX3333/09:00:00/UPI/[ID]/Paym');
       expect(t[3].description,
           'UPI/XXXX5555/11:00:00/UPI/[ID]/groceries for the whole month/Paym');
     });
@@ -57,20 +57,20 @@ void main() {
   test('Jio Payments Bank PDF', () async {
     final result = await read(await fakeJioPdf([
       const [
-        ('03-Nov-2026', 'UPI/DR/111122223333/DEMO CUSTOMER FRIENDLY/SBIN/9000000001/Payment', '250.00', '0.00', '1,00,250.72'),
-        ('05-Nov-2026', 'UPI/DR/111122224444/ZOMATO LIMITED PRIVATE/HDFC/9000000002/UPI', '60.00', '0.00', '1,00,190.72'),
-        ('06-Nov-2026', 'INTEREST', '0.00', '12,34,567.10', '13,34,757.82'),
+        ('03-Nov-2026', 'UPI/DR/111122223333/DEMO CUSTOMER FRIENDLY/SBIN/9000000001/Payment', '210.00', '0.00', '1,00,250.80'),
+        ('05-Nov-2026', 'UPI/DR/111122224444/ZOMATO LIMITED PRIVATE/HDFC/9000000002/UPI', '75.00', '0.00', '1,00,175.80'),
+        ('06-Nov-2026', 'INTEREST', '0.00', '12,34,567.10', '13,34,742.90'),
       ],
       const [
         // The cut falls on a space, then inside a UPI ID.
-        ('07-Nov-2026', 'UPI/DR/111122225555/DEMO SHOP NAME ONE/YESB/9000000003/Payment', '757.82', '0.00', '13,34,000.00'),
+        ('07-Nov-2026', 'UPI/DR/111122225555/DEMO SHOP NAME ONE/YESB/9000000003/Payment', '742.90', '0.00', '13,34,000.00'),
         ('08-Nov-2026', 'UPI/CR/111122226666/demo.shop.90000@okaxis/Payment', '0.00', '1.00', '13,34,001.00'),
       ],
     ]));
     expect(result.bank, jioPaymentsBank);
     final t = result.transactions;
     expect([for (final x in t) x.isCredit ? x.amountPaise : -x.amountPaise],
-        [-25000, -6000, 123456710, -75782, 100]);
+        [-21000, -7500, 123456710, -74290, 100]);
     expect(t.first.date, DateTime(2026, 11, 3));
     expect(result.skippedRows, isEmpty);
     expect(result.balanceMismatches, 0);
@@ -162,6 +162,6 @@ void main() {
   });
 
   test('a shortened "Paym" is not treated as a payee', () {
-    expect(Categorizer.merchantKey('UPI/XXXX3333/09:10:50/UPI/[ID]/Paym', false), '');
+    expect(Categorizer.merchantKey('UPI/XXXX3333/09:00:00/UPI/[ID]/Paym', false), '');
   });
 }

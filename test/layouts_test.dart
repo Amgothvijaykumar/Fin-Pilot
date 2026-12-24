@@ -40,8 +40,8 @@ void main() {
       ..left(855, 90, 'Amount');
     var y = 130.0;
     for (final (name, utr, type, amount) in [
-      ('Paid to Demo Sister', '111122220001', 'DEBIT', '₹300'),
-      ('Received from Demo Friend', '111122220002', 'CREDIT', '₹1,350'),
+      ('Paid to Demo Sister', '111122220001', 'DEBIT', '₹310'),
+      ('Received from Demo Friend', '111122220002', 'CREDIT', '₹1,250'),
       ('Paid to SWIGGY', '111122220003', 'DEBIT', '₹249.50'),
     ]) {
       p
@@ -61,7 +61,7 @@ void main() {
 
   test('PhonePe: month-first dates, times, and details over four lines', () {
     final r = read(phonePePage());
-    expect(amounts(r), [-30000, 135000, -24950]);
+    expect(amounts(r), [-31000, 125000, -24950]);
     expect(r.transactions.every((t) => t.date == DateTime(2026, 12, 24)), isTrue);
     expect([for (final t in r.transactions) t.description], [
       'Paid to Demo Sister UTR No. XXXX0001',
@@ -77,12 +77,12 @@ void main() {
   });
 
   Page slicePage(List<(String, String, String, String)> rows,
-      {String opening = '₹607.65'}) {
+      {String opening = '₹500.00'}) {
     final p = Page()
       ..left(40, 20, 'Opening balance')
       ..left(240, 20, 'Interest earned')
       ..left(60, 40, opening)
-      ..left(260, 40, '₹5.12')
+      ..left(260, 40, '₹3.00')
       ..left(25, 120, 'DATE')
       ..left(130, 120, 'DETAILS')
       ..left(464, 120, 'REF NO.')
@@ -93,7 +93,7 @@ void main() {
       p
         ..left(25, y, date)
         ..left(130, y, text)
-        ..left(464, y, '20261201256091901')
+        ..left(464, y, '10000000000000001')
         ..right(783, y, amount)
         ..right(950, y, balance);
       y += 40;
@@ -102,15 +102,15 @@ void main() {
   }
 
   const sliceRows = [
-    ("01 Dec '26", 'Interest Cr. for 30-Nov-2026', '₹0.09', '₹607.74'),
-    ("01 Dec '26", 'Transfer from Demo atom', '₹1,337', '₹1,944.74'),
-    ("02 Dec '26", 'UPI to Demo shop', '₹44.74', '₹1,900'),
-    ('03 Dec ’26', 'Transfer to Demo atom', '₹900', '₹1,000'),
+    ("01 Dec '26", 'Interest Cr. for 30-Nov-2026', '₹0.25', '₹500.25'),
+    ("01 Dec '26", 'Transfer from Demo atom', '₹1,200', '₹1,700.25'),
+    ("02 Dec '26", 'UPI to Demo shop', '₹50.25', '₹1,650'),
+    ('03 Dec ’26', 'Transfer to Demo atom', '₹900', '₹750'),
   ];
 
   test('slice: money in or out is worked out from the balance', () {
     final r = read(slicePage(sliceRows));
-    expect(amounts(r), [9, 133700, -4474, -90000]);
+    expect(amounts(r), [25, 120000, -5025, -90000]);
     expect(r.transactions.last.date, DateTime(2026, 12, 3));
     expect(r.skippedRows, isEmpty);
     expect(r.balanceMismatches, 0);
@@ -119,7 +119,7 @@ void main() {
 
   test('the same works when the newest payment is first', () {
     expect(amounts(read(slicePage(sliceRows.reversed.toList()))),
-        [-90000, -4474, 133700, 9]);
+        [-90000, -5025, 120000, 25]);
   });
 
   test('direction is reported as unclear when the balance does not explain it', () {
@@ -127,7 +127,7 @@ void main() {
       sliceRows[0],
       ("01 Dec '26", 'Wrong amount', '₹5', '₹700'),
     ]));
-    expect(amounts(r), [9]);
+    expect(amounts(r), [25]);
     expect(r.skippedRows, hasLength(1));
     // Without an opening balance the first row cannot be known either.
     final unknown = read(slicePage(sliceRows, opening: 'hidden'));
@@ -139,8 +139,8 @@ void main() {
     final p = slicePage([
       for (final (a, b, c, d) in sliceRows)
         (a, b, c.replaceAll('₹', '\uE001'), d.replaceAll('₹', '\uE001')),
-    ], opening: '\uE001607.65');
-    expect(amounts(read(p)), [9, 133700, -4474, -90000]);
+    ], opening: '\uE001500.00');
+    expect(amounts(read(p)), [25, 120000, -5025, -90000]);
   });
 
   group('other layouts', () {

@@ -23,6 +23,14 @@ Every code change is recorded here, newest first.
 
 ## Log
 
+### 2026-12-25: Invented values in tests
+**Why:** some amounts, balances and a reference number in the tests had been copied
+from screenshots of real statements.
+**Changed:** replaced them with invented values, and made the rule in `CLAUDE.md`
+clearer. No app code changed.
+**Checked:** 52 tests.
+**Commit:** branch `feat/own-transfers`
+
 ### 2026-12-25: Read most banks' PDFs by structure (F23, F24)
 **Why:** PhonePe and slice statements failed on their dates, and adding banks one by
 one does not scale.

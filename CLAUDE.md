@@ -6,4 +6,6 @@
   packages, database or security changed.
 - This repository is public. Never put real names, account numbers, UPI IDs or
   statements in code, tests, documents or commit messages.
+  This includes amounts, balances, times and reference numbers copied from a
+  screenshot: invent every value in a test.
 - Run `flutter analyze` and `flutter test` before saying a change is done.
