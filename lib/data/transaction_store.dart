@@ -1,0 +1,133 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+import '../core/txn.dart';
+
+abstract class TransactionStore {
+  Future<List<Txn>> all();
+
+  /// Returns how many rows were new.
+  Future<int> addAll(List<Txn> txns);
+  Future<void> update(List<Txn> txns);
+  Future<Map<String, String>> corrections();
+  Future<void> saveCorrection(String merchantKey, String category);
+  Future<void> clear();
+}
+
+class SqliteStore implements TransactionStore {
+  Future<Database>? _opening;
+
+  Future<Database> get _db => _opening ??= _open();
+
+  Future<Database> _open() async => openDatabase(
+        p.join(await getDatabasesPath(), 'finpilot.db'),
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE transactions(
+              txn_key TEXT PRIMARY KEY, date TEXT NOT NULL,
+              description TEXT NOT NULL, amount_paise INTEGER NOT NULL,
+              is_credit INTEGER NOT NULL, balance_paise INTEGER,
+              category TEXT NOT NULL, needs_review INTEGER NOT NULL)''');
+          await db.execute('''
+            CREATE TABLE corrections(
+              merchant TEXT PRIMARY KEY, category TEXT NOT NULL)''');
+        },
+      );
+
+  @override
+  Future<List<Txn>> all() async {
+    final rows = await (await _db).query('transactions', orderBy: 'date DESC');
+    return rows.map(Txn.fromRow).toList();
+  }
+
+  @override
+  Future<int> addAll(List<Txn> txns) async {
+    final db = await _db;
+    return db.transaction((tx) async {
+      Future<int> count() async =>
+          Sqflite.firstIntValue(
+              await tx.rawQuery('SELECT COUNT(*) FROM transactions')) ??
+          0;
+      final before = await count();
+      final batch = tx.batch();
+      for (final t in txns) {
+        batch.insert('transactions', t.toRow(),
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      await batch.commit(noResult: true);
+      return await count() - before;
+    });
+  }
+
+  @override
+  Future<void> update(List<Txn> txns) async {
+    final batch = (await _db).batch();
+    for (final t in txns) {
+      batch.update('transactions', t.toRow(), where: 'txn_key = ?', whereArgs: [t.key]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  @override
+  Future<Map<String, String>> corrections() async {
+    final rows = await (await _db).query('corrections');
+    return {
+      for (final r in rows) r['merchant']! as String: r['category']! as String,
+    };
+  }
+
+  @override
+  Future<void> saveCorrection(String merchantKey, String category) async {
+    await (await _db).insert(
+        'corrections', {'merchant': merchantKey, 'category': category},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> clear() async {
+    final db = await _db;
+    await db.delete('transactions');
+    await db.delete('corrections');
+  }
+}
+
+/// Used by tests, so they need no phone or database.
+class MemoryStore implements TransactionStore {
+  final _txns = <String, Txn>{};
+  final _corrections = <String, String>{};
+
+  @override
+  Future<List<Txn>> all() async =>
+      _txns.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+
+  @override
+  Future<int> addAll(List<Txn> txns) async {
+    final before = _txns.length;
+    for (final t in txns) {
+      _txns.putIfAbsent(t.key, () => t);
+    }
+    return _txns.length - before;
+  }
+
+  @override
+  Future<void> update(List<Txn> txns) async {
+    for (final t in txns) {
+      _txns[t.key] = t;
+    }
+  }
+
+  @override
+  Future<Map<String, String>> corrections() async => {..._corrections};
+
+  @override
+  Future<void> saveCorrection(String merchantKey, String category) async {
+    _corrections[merchantKey] = category;
+  }
+
+  @override
+  Future<void> clear() async {
+    _txns.clear();
+    _corrections.clear();
+  }
+}

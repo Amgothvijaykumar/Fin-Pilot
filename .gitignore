@@ -1,0 +1,17 @@
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+.idea/
+*.iml
+.DS_Store
+# Never commit real bank data, keys or model files
+private_statements/
+*.pdf
+*.xls
+*.xlsx
+.env
+*.task
+*.litertlm
+*.gguf
